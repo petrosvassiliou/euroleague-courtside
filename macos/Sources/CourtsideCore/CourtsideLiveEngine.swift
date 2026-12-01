@@ -271,8 +271,8 @@ public struct WidgetSharedSnapshot: Codable, Sendable {
 
 public enum CourtsideLiveEngine {
 
-    public static let currentVersionName = "2.0.0-beta.9"
-    public static let currentBuildNumber = 33
+    public static let currentVersionName = "2.0.0-beta.10"
+    public static let currentBuildNumber = 34
 
     public static var sharedWidgetSnapshotURL: URL {
         let base = URL(fileURLWithPath: NSHomeDirectory())

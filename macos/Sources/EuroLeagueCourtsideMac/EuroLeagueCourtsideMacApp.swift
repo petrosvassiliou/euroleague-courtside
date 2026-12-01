@@ -455,12 +455,12 @@ struct MacRootShellView: View {
     private var nativeMacWindowToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
             Menu {
-                Picker("Language", selection: Binding(
-                    get: { vm.language },
-                    set: { vm.selectLanguage($0) }
-                )) {
-                    ForEach(AppLanguage.allCases) { lang in
-                        Text("\(lang.flagEmoji)  \(lang.nativeName)").tag(lang)
+                ForEach(AppLanguage.allCases) { lang in
+                    Toggle(isOn: Binding(
+                        get: { vm.language == lang },
+                        set: { _ in vm.selectLanguage(lang) }
+                    )) {
+                        Text("\(lang.flagEmoji)  \(lang.nativeName)")
                     }
                 }
             } label: {
