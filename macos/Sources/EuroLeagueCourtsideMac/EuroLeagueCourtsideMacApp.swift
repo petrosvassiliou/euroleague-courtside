@@ -56,13 +56,6 @@ struct EuroLeagueCourtsideMacApp: App {
                     }
                 }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
-
-                Button("Toggle Desktop Live Widget") {
-                    Task { @MainActor in
-                        CourtsideViewModel.shared.toggleDesktopWidget()
-                    }
-                }
-                .keyboardShortcut("w", modifiers: [.command, .shift])
             }
         }
 
@@ -166,10 +159,6 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
         showWindowItem.target = self
         menu.addItem(showWindowItem)
 
-        let widgetItem = NSMenuItem(title: "Toggle Desktop Live Widget", action: #selector(toggleDesktopWidgetFromMenu), keyEquivalent: "W")
-        widgetItem.target = self
-        menu.addItem(widgetItem)
-
         let settingsItem = NSMenuItem(title: "\(vm.strings.navSettings)…", action: #selector(openSettingsFromStatusMenu), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
@@ -199,10 +188,6 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
     @objc private func bringWindowToFront() {
         NSApplication.shared.activate(ignoringOtherApps: true)
         NSApplication.shared.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
-    }
-
-    @objc private func toggleDesktopWidgetFromMenu() {
-        CourtsideViewModel.shared.toggleDesktopWidget()
     }
 
     @objc private func openSettingsFromStatusMenu() {
@@ -265,29 +250,6 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
                     }
                 }
             }
-
-            // Smoke-test Live Desktop Widget across Small, Medium, and Large modes
-            DesktopWidgetController.shared.show(vm: vm)
-            for sizeMode in 0...2 {
-                vm.setDesktopWidgetSizeMode(sizeMode)
-                try? await Task.sleep(nanoseconds: 140_000_000)
-            }
-            vm.setDesktopWidgetSizeMode(1)
-            try? await Task.sleep(nanoseconds: 160_000_000)
-
-            if let idx = CommandLine.arguments.firstIndex(of: "--capture-widget"),
-               idx + 1 < CommandLine.arguments.count {
-                let wPath = CommandLine.arguments[idx + 1]
-                let widgetPanel = NSApplication.shared.windows.first(where: { $0 is NSPanel && $0.isVisible })
-                if let view = widgetPanel?.contentView,
-                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                    view.cacheDisplay(in: view.bounds, to: rep)
-                    if let png = rep.representation(using: .png, properties: [:]) {
-                        try? png.write(to: URL(fileURLWithPath: wPath), options: .atomic)
-                    }
-                }
-            }
-            DesktopWidgetController.shared.hide(vm: vm)
 
             if let idx = CommandLine.arguments.firstIndex(of: "--capture-match-center-el"),
                idx + 1 < CommandLine.arguments.count {
@@ -428,15 +390,6 @@ struct MacRootShellView: View {
                             .foregroundStyle(palette.mutedText)
                     }
                     Spacer(minLength: 4)
-                    Button {
-                        vm.toggleDesktopWidget()
-                    } label: {
-                        Image(systemName: vm.isDesktopWidgetVisible ? "pip.fill" : "pip")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .help("Toggle Desktop Live Widget (⌘⇧W)")
-
                     SettingsLink {
                         Image(systemName: "gearshape")
                     }
@@ -479,13 +432,6 @@ struct MacRootShellView: View {
                 )
             }
             .help("Toggle Daylight / Obsidian Liquid Glass (⌘⇧D)")
-
-            Button {
-                vm.toggleDesktopWidget()
-            } label: {
-                Label("Widget", systemImage: vm.isDesktopWidgetVisible ? "pip.fill" : "pip.enter")
-            }
-            .help("Toggle Desktop Live Scoreboard Widget (⌘⇧W)")
 
             Button {
                 if vm.updateResult.status == .updateAvailable {

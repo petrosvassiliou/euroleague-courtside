@@ -52,15 +52,6 @@ struct MyTeamHubView: View {
                     .fixedSize(horizontal: true, vertical: false)
 
                     Spacer()
-
-                    Button {
-                        vm.toggleDesktopWidget()
-                    } label: {
-                        Label("Desktop Widget", systemImage: vm.isDesktopWidgetVisible ? "pip.fill" : "pip.enter")
-                            .singleLinePill()
-                    }
-                    .buttonStyle(.bordered)
-                    .fixedSize(horizontal: true, vertical: false)
                 }
 
                 ScrollView(.horizontal, showsIndicators: false) {

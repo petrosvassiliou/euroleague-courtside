@@ -12,5 +12,7 @@
     <string name="player_boxscore">Spieler-Boxscore</string>
     <string name="send_test_push">Test-Push-Benachrichtigung senden</string>
     <string name="widget_title">Courtside Live &amp; Tip-Off</string>
-    <string name="widget_description">EuroLeague Tip-Off-Countdown &amp; Live-Scoreboard für Mein Team</string>
+    <string name="widget_description">EuroLeague Spieltermin, Tip-Off-Countdown &amp; Live-Scoreboard</string>
+    <string name="widget_standings_title">EuroLeague Tabelle</string>
+    <string name="widget_standings_description">Top-Clubs der EuroLeague-Hauptrunde, S–N-Bilanz &amp; Korbdifferenz</string>
 </resources>

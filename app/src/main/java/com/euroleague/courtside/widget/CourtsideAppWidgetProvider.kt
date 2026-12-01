@@ -6,6 +6,8 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
+import android.view.View
 import android.widget.RemoteViews
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -22,6 +24,10 @@ import com.euroleague.courtside.notifications.DailyEuroLeagueSyncWorker
 import com.euroleague.courtside.notifications.DailySyncWorkerEntryPoint
 import com.euroleague.courtside.notifications.EuroLeagueNotificationManager
 import dagger.hilt.android.EntryPointAccessors
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 data class WidgetMatchupState(
     val gameId: String,
@@ -33,13 +39,14 @@ data class WidgetMatchupState(
     val awayTeam: EuroLeagueTeam,
     val centerPrimaryText: String,
     val centerSecondaryText: String,
-    val footerArenaText: String
+    val footerArenaText: String,
+    val roundSummaryLines: List<String> = emptyList()
 )
 
 /**
- * Natives Android Startbildschirm-Widget im Obsidian/Orange Courtside Broadcast-Design:
- * Zeigt das nächste Spiel des gewählten "My Team" inkl. Countdown oder – an Spieltagen –
- * das Echtzeit-Live-Scoreboard mit Vereinswappen, Viertel/Uhrzeit und Deep-Link ins Match-Center.
+ * Native Android Home-Screen, Lock-Screen & Desktop Widget (`AppWidgetProvider`):
+ * Displays My Club's live scoreboard or upcoming tip-off date, local start time & countdown,
+ * and dynamically expands to show the active round scoreboard when resized taller.
  */
 class CourtsideAppWidgetProvider : AppWidgetProvider() {
 
@@ -53,6 +60,16 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        renderWidget(context, appWidgetManager, appWidgetId, newOptions)
+    }
+
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         if (intent.action == ACTION_REFRESH_WIDGET) {
@@ -64,6 +81,19 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
 
     companion object {
         const val ACTION_REFRESH_WIDGET = "com.euroleague.courtside.ACTION_REFRESH_WIDGET"
+
+        fun formatLocalizedTipOff(
+            epochMillis: Long,
+            language: AppLanguage,
+            zoneId: ZoneId = ZoneId.systemDefault()
+        ): String {
+            if (epochMillis <= 0L) return ""
+            return runCatching {
+                val locale = Locale.forLanguageTag(language.code)
+                val fmt = DateTimeFormatter.ofPattern("EEE d MMM • HH:mm", locale).withZone(zoneId)
+                fmt.format(Instant.ofEpochMilli(epochMillis))
+            }.getOrDefault("")
+        }
 
         fun buildWidgetMatchupState(
             primaryTeam: EuroLeagueTeam,
@@ -109,8 +139,33 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
                 }
             }
 
-            val centerSecondary = "${strings.roundPrefix} ${targetGame.round}"
+            val formattedTipOff = formatLocalizedTipOff(targetGame.tipOffEpochMillis, language)
+            val centerSecondary = if (!isLive && !isFinal && formattedTipOff.isNotBlank()) {
+                "R${targetGame.round} • $formattedTipOff"
+            } else {
+                "${strings.roundPrefix} ${targetGame.round}"
+            }
+
             val footerArena = "${targetGame.homeTeam.arena} • ${targetGame.homeTeam.city}"
+
+            val otherRoundGames = games
+                .filter { (it.status == GameStatus.LIVE || it.round == targetGame.round) && it.id != targetGame.id }
+                .sortedWith(
+                    compareBy<EuroLeagueGame> { if (it.status == GameStatus.LIVE) 0 else 1 }
+                        .thenBy { it.tipOffEpochMillis }
+                        .thenBy { it.gameCode }
+                )
+                .take(3)
+                .map { g ->
+                    when (g.status) {
+                        GameStatus.LIVE -> "🔴 Q${g.currentQuarter} ${g.remainingClock}  ${g.homeTeam.code} ${g.homeScore}:${g.awayScore} ${g.awayTeam.code}"
+                        GameStatus.FINAL -> "FT  ${g.homeTeam.code} ${g.homeScore}:${g.awayScore} ${g.awayTeam.code}"
+                        GameStatus.UPCOMING -> {
+                            val dt = formatLocalizedTipOff(g.tipOffEpochMillis, language)
+                            "📅 $dt  •  ${g.homeTeam.code} vs ${g.awayTeam.code}"
+                        }
+                    }
+                }
 
             return WidgetMatchupState(
                 gameId = targetGame.id,
@@ -122,7 +177,8 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
                 awayTeam = targetGame.awayTeam,
                 centerPrimaryText = centerPrimary,
                 centerSecondaryText = centerSecondary,
-                footerArenaText = footerArena
+                footerArenaText = footerArena,
+                roundSummaryLines = otherRoundGames
             )
         }
 
@@ -135,6 +191,7 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
                     ids.forEach { id -> renderWidget(context, manager, id) }
                 }
             }
+            CourtsideStandingsWidgetProvider.updateStandingsWidgets(context)
         }
 
         fun requestPinCourtsideWidget(context: Context): Boolean {
@@ -149,7 +206,8 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
         private fun renderWidget(
             context: Context,
             appWidgetManager: AppWidgetManager,
-            appWidgetId: Int
+            appWidgetId: Int,
+            explicitOptions: Bundle? = null
         ) {
             runCatching {
                 val appCtx = context.applicationContext
@@ -160,7 +218,6 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
                 val mockRepo = entryPoint.mockRepository()
                 val prefs = entryPoint.preferencesDataStore()
 
-                // Falls Prozess kalt gestartet wurde, Snapshot synchron laden
                 if (mockRepo.games.value.size < 20) {
                     runCatching {
                         val raw = appCtx.assets.open("euroleague_live_snapshot.json")
@@ -182,6 +239,10 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
                     language = language
                 )
 
+                val options = explicitOptions ?: appWidgetManager.getAppWidgetOptions(appWidgetId)
+                val minHeightDp = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120)
+                val showExpandedRows = minHeightDp >= 195 && state.roundSummaryLines.isNotEmpty()
+
                 val views = RemoteViews(context.packageName, R.layout.widget_courtside_hub)
                 views.setInt(
                     R.id.widget_root,
@@ -189,11 +250,11 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
                     if (isLight) R.drawable.widget_bg_light else R.drawable.widget_bg_obsidian
                 )
                 val primaryTxt = if (isLight) 0xFF0F172A.toInt() else 0xFFFFFFFF.toInt()
+                val secondaryTxt = if (isLight) 0xFF334155.toInt() else 0xFFD1D5DB.toInt()
                 val mutedTxt = if (isLight) 0xFF64748B.toInt() else 0xFF9CA3AF.toInt()
-                val brandTxt = if (isLight) 0xFF334155.toInt() else 0xFFD1D5DB.toInt()
 
-                views.setTextViewText(R.id.widget_brand_title, "${primaryTeam.name.uppercase()}")
-                views.setTextColor(R.id.widget_brand_title, brandTxt)
+                views.setTextViewText(R.id.widget_brand_title, primaryTeam.name.uppercase())
+                views.setTextColor(R.id.widget_brand_title, secondaryTxt)
                 views.setTextViewText(R.id.widget_status_badge, state.badgeText)
                 views.setInt(
                     R.id.widget_status_badge,
@@ -218,17 +279,33 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
 
                 views.setTextViewText(R.id.widget_center_primary, state.centerPrimaryText)
                 views.setTextViewText(R.id.widget_center_secondary, state.centerSecondaryText)
-                views.setTextColor(R.id.widget_center_secondary, mutedTxt)
+                views.setTextColor(R.id.widget_center_secondary, if (!state.isLive && !state.isFinal) 0xFFEA580C.toInt() else mutedTxt)
                 views.setTextViewText(R.id.widget_footer_arena, state.footerArenaText)
                 views.setTextColor(R.id.widget_footer_arena, mutedTxt)
 
-                // Klick auf das Widget öffnet bei Live-Spielen direkt das Live-Spiel im Match-Center, sonst My Team
+                views.setViewVisibility(
+                    R.id.widget_expanded_round_container,
+                    if (showExpandedRows) View.VISIBLE else View.GONE
+                )
+                if (showExpandedRows) {
+                    val rowIds = listOf(R.id.widget_round_row_1, R.id.widget_round_row_2, R.id.widget_round_row_3)
+                    rowIds.forEachIndexed { idx, resId ->
+                        val line = state.roundSummaryLines.getOrNull(idx)
+                        if (line != null) {
+                            views.setViewVisibility(resId, View.VISIBLE)
+                            views.setTextViewText(resId, line)
+                            views.setTextColor(resId, secondaryTxt)
+                        } else {
+                            views.setViewVisibility(resId, View.GONE)
+                        }
+                    }
+                }
+
+                // Always deep-link straight to the spotlight game in Match Center
                 val openAppIntent = Intent(context, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    if (state.isLive) {
-                        putExtra(EuroLeagueNotificationManager.EXTRA_DEEP_LINK_GAME_ID, state.gameId)
-                        putExtra(EuroLeagueNotificationManager.EXTRA_DEEP_LINK_ROUND, state.round)
-                    }
+                    putExtra(EuroLeagueNotificationManager.EXTRA_DEEP_LINK_GAME_ID, state.gameId)
+                    putExtra(EuroLeagueNotificationManager.EXTRA_DEEP_LINK_ROUND, state.round)
                 }
                 val openPendingIntent = PendingIntent.getActivity(
                     context,
@@ -253,7 +330,7 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
             }
         }
 
-        private fun resolveClubDrawable(context: Context, team: EuroLeagueTeam): Int {
+        internal fun resolveClubDrawable(context: Context, team: EuroLeagueTeam): Int {
             val candidates = listOf(
                 team.localLogoResName,
                 "club_logo_${team.id.lowercase()}",

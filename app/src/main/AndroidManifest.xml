@@ -92,6 +92,20 @@
                 android:resource="@xml/courtside_widget_info" />
         </receiver>
 
+        <!-- Android Home-Screen & Desktop EuroLeague Standings Widget -->
+        <receiver
+            android:name=".widget.CourtsideStandingsWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_standings_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.euroleague.courtside.ACTION_REFRESH_STANDINGS_WIDGET" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/courtside_standings_widget_info" />
+        </receiver>
+
         <!-- v2.0 Lock-Screen Live Scoreboard & Doze-Proof Game-Reminder Foreground Service -->
         <service
             android:name=".notifications.CourtsideLiveTrackerService"

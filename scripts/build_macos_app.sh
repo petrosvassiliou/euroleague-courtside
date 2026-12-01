@@ -213,6 +213,10 @@ cat > "${WIDGET_CONTENTS_DIR}/Info.plist" << WPLIST
     <string>${BUILD_NUMBER}</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
+    <key>DTPlatformName</key>
+    <string>macosx</string>
+    <key>DTSDKName</key>
+    <string>macosx26.0</string>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key>
@@ -232,6 +236,10 @@ cat > "${WIDGET_ENTITLEMENTS}" << WENT
     <true/>
     <key>com.apple.security.network.client</key>
     <true/>
+    <key>com.apple.security.temporary-exception.files.home-relative-path.read-only</key>
+    <array>
+        <string>/Library/Application Support/EuroLeagueCourtside/</string>
+    </array>
 </dict>
 </plist>
 WENT

@@ -113,6 +113,7 @@ import com.euroleague.courtside.update.AppUpdateInfo
 import com.euroleague.courtside.update.CourtsideAppUpdateManager
 import com.euroleague.courtside.update.UpdateStatus
 import com.euroleague.courtside.widget.CourtsideAppWidgetProvider
+import com.euroleague.courtside.widget.CourtsideStandingsWidgetProvider
 import com.euroleague.courtside.data.remote.EuroLeagueOfflineFirstRepository
 import com.euroleague.courtside.data.repository.EuroLeagueGame
 import com.euroleague.courtside.data.repository.EuroLeagueMockRepository
@@ -1300,18 +1301,17 @@ private fun HomeScreenWidgetPromoCard(
     onPinWidget: () -> Unit
 ) {
     val strings = LocalCourtsideStrings.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     CourtsideGlassCard(isSelected = true, modifier = Modifier.fillMaxWidth()) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 CourtsideClubCrest(team = primaryTeam, size = 34.dp)
                 Column {
@@ -1328,22 +1328,54 @@ private fun HomeScreenWidgetPromoCard(
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(8.dp))
-            Surface(
-                color = Color(0x2EFF6600),
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier
-                    .border(1.dp, CourtsideDesignTokens.EuroLeagueOrange, RoundedCornerShape(10.dp))
-                    .clickable { onPinWidget() }
-                    .pointerHoverIcon(PointerIcon.Hand)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "📌 ${strings.widgetAddHint}",
-                    color = CourtsideDesignTokens.EuroLeagueOrange,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
-                )
+                Surface(
+                    color = Color(0x2EFF6600),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .border(1.dp, CourtsideDesignTokens.EuroLeagueOrange, RoundedCornerShape(10.dp))
+                        .clickable { onPinWidget() }
+                        .pointerHoverIcon(PointerIcon.Hand)
+                ) {
+                    Text(
+                        text = "📌 ${strings.widgetAddHint}",
+                        color = CourtsideDesignTokens.EuroLeagueOrange,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
+
+                Surface(
+                    color = CourtsideDesignTokens.PillSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .border(1.dp, CourtsideDesignTokens.SubtleGlassBorder, RoundedCornerShape(10.dp))
+                        .clickable {
+                            CourtsideStandingsWidgetProvider.requestPinStandingsWidget(context)
+                            CourtsideAppWidgetProvider.updateAllWidgets(context)
+                        }
+                        .pointerHoverIcon(PointerIcon.Hand)
+                ) {
+                    Text(
+                        text = "🏆 ${strings.navStandings}",
+                        color = CourtsideDesignTokens.PrimaryText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                    )
+                }
             }
         }
     }

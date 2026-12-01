@@ -12,5 +12,7 @@
     <string name="player_boxscore">Estadísticas de jugadores</string>
     <string name="send_test_push">Enviar notificación push de prueba</string>
     <string name="widget_title">Courtside En Vivo &amp; Salto Inicial</string>
-    <string name="widget_description">Cuenta atrás y marcador en vivo de la EuroLeague para Mi Equipo</string>
+    <string name="widget_description">Fecha del partido, cuenta atrás y marcador en vivo de la EuroLeague</string>
+    <string name="widget_standings_title">Clasificación EuroLeague</string>
+    <string name="widget_standings_description">Mejores clubes de temporada regular EuroLeague, balance V–D y diferencia</string>
 </resources>

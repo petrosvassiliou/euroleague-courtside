@@ -12,5 +12,7 @@
     <string name="player_boxscore">Στατιστικά παικτών</string>
     <string name="send_test_push">Αποστολή Δοκιμαστικής Ειδοποίησης Push</string>
     <string name="widget_title">Courtside Live &amp; Τζάμπολ</string>
-    <string name="widget_description">Αντίστροφη μέτρηση Τζάμπολ &amp; Ζωντανό Σκορ EuroLeague για την Ομάδα Μου</string>
+    <string name="widget_description">Ημερομηνία αγώνα, αντίστροφη μέτρηση Τζάμπολ &amp; Ζωντανό Σκορ EuroLeague</string>
+    <string name="widget_standings_title">Βαθμολογία EuroLeague</string>
+    <string name="widget_standings_description">Κορυφαίες ομάδες κανονικής περιόδου EuroLeague, ρεκόρ Ν–Η &amp; διαφορά πόντων</string>
 </resources>

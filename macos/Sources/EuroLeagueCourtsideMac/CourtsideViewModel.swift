@@ -79,11 +79,6 @@ final class CourtsideViewModel: ObservableObject {
     @Published var comparisonTeamAId: String = "MUN"
     @Published var comparisonTeamBId: String = "PAN"
 
-    // Desktop & Notification Center Widget State
-    @Published var isDesktopWidgetVisible: Bool = false
-    @Published var desktopWidgetSizeMode: Int = 1 // 0 = Small, 1 = Medium, 2 = Large
-    @Published var desktopWidgetPinnedOnTop: Bool = true
-
     // Persisted Preferences
     @Published var primaryTeamId: String
     @Published var favoriteTeamIds: Set<String>
@@ -155,8 +150,6 @@ final class CourtsideViewModel: ObservableObject {
         self.betaUpdatesEnabled = defaults.object(forKey: "courtside.betaUpdates") as? Bool ?? true
         self.comparisonTeamAId = savedTeam
         self.comparisonTeamBId = savedTeam == "PAN" ? "OLY" : "PAN"
-        self.desktopWidgetSizeMode = defaults.object(forKey: "courtside.desktopWidgetSize") as? Int ?? 1
-        self.desktopWidgetPinnedOnTop = defaults.object(forKey: "courtside.desktopWidgetPinned") as? Bool ?? true
 
         if let rawRemindersData = defaults.data(forKey: "courtside.perGameReminders"),
            let decoded = try? JSONDecoder().decode([String: Set<GameReminderType>].self, from: rawRemindersData) {
@@ -222,20 +215,38 @@ final class CourtsideViewModel: ObservableObject {
         publishWidgetSnapshot()
     }
 
-    func setDesktopWidgetSizeMode(_ mode: Int) {
-        desktopWidgetSizeMode = min(max(mode, 0), 2)
-        defaults.set(desktopWidgetSizeMode, forKey: "courtside.desktopWidgetSize")
-        DesktopWidgetController.shared.updatePanelGeometryAndLevel(vm: self)
+    var isInstalledInApplicationsFolder: Bool {
+        let path = Bundle.main.bundleURL.standardizedFileURL.path
+        return path.hasPrefix("/Applications/") || path.contains("/Applications/")
     }
 
-    func setDesktopWidgetPinned(_ pinned: Bool) {
-        desktopWidgetPinnedOnTop = pinned
-        defaults.set(pinned, forKey: "courtside.desktopWidgetPinned")
-        DesktopWidgetController.shared.updatePanelGeometryAndLevel(vm: self)
+    func reloadNativeMacWidgets() {
+        publishWidgetSnapshot()
+        if Bundle.main.bundleIdentifier != nil {
+            WidgetCenter.shared.reloadAllTimelines()
+        }
+        showToast("✓ Refreshed macOS Desktop & Notification Center Widgets")
     }
 
-    func toggleDesktopWidget() {
-        DesktopWidgetController.shared.toggle(vm: self)
+    func moveBundleToApplicationsAndRelaunch() {
+        let src = Bundle.main.bundleURL
+        guard src.pathExtension == "app" else { return }
+        let dst = URL(fileURLWithPath: "/Applications/EuroLeague Courtside.app")
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let script = """
+        while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
+        rm -rf "\(dst.path)"
+        cp -R "\(src.path)" "\(dst.path)"
+        xattr -dr com.apple.quarantine "\(dst.path)" 2>/dev/null || true
+        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "\(dst.path)" 2>/dev/null || true
+        open "\(dst.path)"
+        """
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/bin/sh")
+        proc.arguments = ["-c", script]
+        if (try? proc.run()) != nil {
+            NSApplication.shared.terminate(nil)
+        }
     }
 
     func handleDeepLink(_ url: URL) {

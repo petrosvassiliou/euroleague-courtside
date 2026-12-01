@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 // MARK: - Snapshot & Offline Cache DTOs
 
@@ -271,11 +272,19 @@ public struct WidgetSharedSnapshot: Codable, Sendable {
 
 public enum CourtsideLiveEngine {
 
-    public static let currentVersionName = "2.0.0-beta.10"
-    public static let currentBuildNumber = 34
+    public static let currentVersionName = "2.0.0-beta.11"
+    public static let currentBuildNumber = 35
 
+    /// Resolves the real user home directory via `getpwuid(getuid())` so both the main macOS app
+    /// and the sandboxed `EuroLeagueCourtsideWidget.appex` (`WidgetKit`) share the exact same snapshot file.
     public static var sharedWidgetSnapshotURL: URL {
-        let base = URL(fileURLWithPath: NSHomeDirectory())
+        let realHome: String = {
+            if let pw = getpwuid(getuid()), let dir = pw.pointee.pw_dir {
+                return String(cString: dir)
+            }
+            return NSHomeDirectory()
+        }()
+        let base = URL(fileURLWithPath: realHome, isDirectory: true)
             .appendingPathComponent("Library/Application Support/EuroLeagueCourtside", isDirectory: true)
         return base.appendingPathComponent("widget_snapshot_v2.json")
     }

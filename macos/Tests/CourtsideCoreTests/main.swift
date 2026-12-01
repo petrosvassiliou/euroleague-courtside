@@ -230,6 +230,7 @@ struct CourtsideMacTestsRunner {
         let gameUrl = URL(string: "courtside://game/E2026_150?round=15")!
         check(CourtsideLiveEngine.parseCourtsideDeepLink(gameUrl) == .game(id: "E2026_150", round: 15), "Widget game deep-link failed")
         check(CourtsideLiveEngine.parseCourtsideDeepLink(URL(string: "courtside://standings")!) == .standings, "Widget standings deep-link failed")
+        check(CourtsideLiveEngine.sharedWidgetSnapshotURL.path.hasSuffix("/Library/Application Support/EuroLeagueCourtside/widget_snapshot_v2.json"), "Real home widget snapshot URL resolution failed")
 
         print("✅ All 10 EuroLeague Courtside 2.0 macOS test suites PASSED (\(decoded.teams.count) clubs, \(decoded.players.count) players, \(decoded.games.count) games verified)!")
     }

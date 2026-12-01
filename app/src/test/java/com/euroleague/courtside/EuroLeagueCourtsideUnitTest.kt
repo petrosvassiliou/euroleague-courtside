@@ -1207,6 +1207,33 @@ class EuroLeagueCourtsideUnitTest {
         )
         assertFalse(countdownState.isLive)
         assertTrue(countdownState.centerPrimaryText.contains("Day"))
+        assertTrue(countdownState.centerSecondaryText.contains("R13 •"))
+
+        val secondRoundGame = template.copy(
+            id = "w_other",
+            round = 13,
+            homeTeam = pan,
+            awayTeam = mun,
+            status = GameStatus.UPCOMING,
+            tipOffEpochMillis = now + 28 * 3_600_000L
+        )
+        val expandedState = com.euroleague.courtside.widget.CourtsideAppWidgetProvider.buildWidgetMatchupState(
+            primaryTeam = mun,
+            games = listOf(upcomingGame, secondRoundGame),
+            activeRound = 13,
+            language = AppLanguage.EL,
+            nowMillis = now
+        )
+        assertEquals(1, expandedState.roundSummaryLines.size)
+        assertTrue(expandedState.roundSummaryLines.first().contains("vs"))
+
+        val standingsWidgetRows = com.euroleague.courtside.widget.CourtsideStandingsWidgetProvider.buildTopStandingsRows(
+            standings = freshRepo.teams,
+            limit = 5
+        )
+        assertEquals(5, standingsWidgetRows.size)
+        assertEquals(1, standingsWidgetRows.first().rank)
+        assertTrue(standingsWidgetRows.first().recordAndDiffText.contains("–"))
 
         val liveGame = upcomingGame.copy(
             id = "w_live",

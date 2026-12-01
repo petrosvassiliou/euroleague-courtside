@@ -131,34 +131,40 @@ struct MacSettingsWindowView: View {
                 .pickerStyle(.inline)
             }
 
-            Section("Widgets (Notification Center & Live Desktop)") {
-                Toggle(isOn: Binding(
-                    get: { vm.isDesktopWidgetVisible },
-                    set: { _ in vm.toggleDesktopWidget() }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Floating Desktop Live Scoreboard Widget (⌘⇧W)")
-                            .font(.system(size: 13, weight: .semibold))
-                        Text("Also available in macOS Notification Center → Edit Widgets → EuroLeague Courtside")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+            Section("macOS Desktop & Notification Center Widgets") {
+                LabeledContent("Add Native Widget") {
+                    Text("Right-click Desktop → Edit Widgets… → EuroLeague Courtside")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+
+                LabeledContent("Available Widgets") {
+                    Text("Courtside Live & Matchday (S, M, L) • EuroLeague Standings (M, L)")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                }
+
+                LabeledContent("") {
+                    HStack(spacing: 8) {
+                        Button {
+                            vm.reloadNativeMacWidgets()
+                        } label: {
+                            Label("Refresh Widgets", systemImage: "arrow.clockwise")
+                                .singleLinePill()
+                        }
+
+                        if !vm.isInstalledInApplicationsFolder {
+                            Button {
+                                vm.moveBundleToApplicationsAndRelaunch()
+                            } label: {
+                                Label("Install in /Applications to Enable Widgets", systemImage: "folder.badge.plus")
+                                    .singleLinePill()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(palette.euroLeagueOrange)
+                        }
                     }
                 }
-
-                Picker("Desktop Widget Size", selection: Binding(
-                    get: { vm.desktopWidgetSizeMode },
-                    set: { vm.setDesktopWidgetSizeMode($0) }
-                )) {
-                    Text("Small").tag(0)
-                    Text("Medium").tag(1)
-                    Text("Large").tag(2)
-                }
-                .pickerStyle(.segmented)
-
-                Toggle("Keep Desktop Widget Floating Above Windows", isOn: Binding(
-                    get: { vm.desktopWidgetPinnedOnTop },
-                    set: { vm.setDesktopWidgetPinned($0) }
-                ))
             }
         }
         .formStyle(.grouped)
