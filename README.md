@@ -1,8 +1,8 @@
-# 🏀 EuroLeague Courtside
+# 🏀 EuroLeague Courtside 2.0
 
-**EuroLeague Courtside** ist eine vollständig native Kotlin- & Jetpack-Compose-App (Material 3 Adaptive) im modernen **Courtside UI Broadcast-Design** für **Googlebook OS (Desktop/Laptop)**, **Android-Tablets**, **Foldables (Falt-Handys)** und **Smartphones**.
+**EuroLeague Courtside 2.0** ist eine vollständig native Multi-Plattform-Suite im modernen **Courtside UI Broadcast- & Liquid-Glass-Design** für **macOS (`SwiftUI` + `WidgetKit`, `.dmg` / `.zip`)**, **Googlebook OS (Desktop/Laptop)**, **Android-Tablets**, **Foldables (Falt-Handys)** und **Smartphones** (`.apk` / `.aab`).
 
-[![Latest Release](https://img.shields.io/github/v/release/petrosvassiliou/euroleague-courtside?color=FF6600&label=Release%20APK&logo=android&logoColor=white)](https://github.com/petrosvassiliou/euroleague-courtside/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/petrosvassiliou/euroleague-courtside?color=FF6600&label=Release%20v2.0.0%20%E2%80%A2%20macOS%20%26%20Android&logo=github&logoColor=white)](https://github.com/petrosvassiliou/euroleague-courtside/releases/latest)
 
 ---
 
@@ -63,20 +63,22 @@ Komplette Live-Lokalisierung in **6 Sprachen (`🇬🇧 EN`, `🇩🇪 DE`, `�
 - **Interaktive Spieler-Scouting-Karten (`PlayerProfileDialog.kt`):** Klick auf jeden beliebigen Spieler in **Mein Team**, **Tabellen-Teamseiten**, **Boxscore / Play-by-Play** oder **Analytics** öffnet das Scouting-Profil mit Headshot, Saison-Schnitt, Wurfquoten (`2P%`, `3P%`, `FT%`), PIR-Formkurve und dem rundenweisen **EuroLeague Spiel-Logbuch**.
 - **Team-Radar-Vergleich:** Nativ mit Compose `Canvas` gezeichnetes, beschriftetes 5-Achsen-Radar-Chart (`OFF`, `DEF`, `3P%`, `2P%`, `REB%`).
 
-### 4. Zwei Native Kalender-Export-Wege & Android Startbildschirm-Widget
-1. **Google Kalender System-Intent:** `Intent(Intent.ACTION_INSERT)` mit `CalendarContract.Events.CONTENT_URI`, Arena als `EVENT_LOCATION` und 30-Minuten-Reminder.
-2. **RFC 5545 `.ics` Saison-Generator:** Erzeugt eine standardkonforme `.ics`-Datei inkl. `VALARM` (`-PT30M`) für alle Saisonspiele des Lieblingsteams und teilt sie über `FileProvider`.
-3. **Android Home-Screen Widget (`CourtsideAppWidgetProvider.kt`):** Obsidian/Orange Broadcast-Widget für den Android-Startbildschirm mit Nächster-Tip-Off-Countdown & Echtzeit-Live-Scoreboard an Spieltagen.
+### 4. Zwei Native Kalender-Export-Wege & Native macOS- / Android-Widgets (`v2.0.0`)
+1. **Google Kalender & Apple Kalender System-Integration:** `Intent(Intent.ACTION_INSERT)` mit `CalendarContract.Events.CONTENT_URI` unter Android sowie direkter `.ics`-Kalenderimport unter macOS inkl. Arena als `EVENT_LOCATION` und 30-Minuten-Reminder.
+2. **RFC 5545 `.ics` Saison-Generator:** Erzeugt eine standardkonforme `.ics`-Datei inkl. `VALARM` (`-PT30M`) für alle Saisonspiele des Lieblingsteams.
+3. **Native OS-Widgets (`WidgetKit` unter macOS & `AppWidgetProvider` unter Android):** Zwei eigenständige, zu 100 % systemnative Widgets auf beiden Plattformen (**`Courtside Live & Matchday`** in Small/Medium/Large sowie **`EuroLeague Standings`** mit Top-8 Playoff/Play-In-Zonen), lokalisiert in allen 6 Sprachen mit `courtside://` Deep-Links.
+4. **macOS Liquid Glass (`v2.0.0`):** Native macOS-App (`EuroLeague Courtside.app` / `.dmg`) mit `NavigationSplitView`, macOS-Einstellungsfenster (`⌘,`), **Menüleisten-Live-Ticker (`NSStatusItem`)**, direktem Toolbar-Sprachmenü und 1-Klick-Selbst-Updater.
 
-### 5. Spielspezifische & Favoriten-Benachrichtigungen in 6 Sprachen (`EuroLeagueNotificationManager.kt`)
+### 5. Spielspezifische & Favoriten-Benachrichtigungen + Sperrbildschirm-Tracker in 6 Sprachen
 - **Per-Game Reminders (`Q1`, `Halbzeit`, `Q3`, `Crunch-Time`, `Endergebnis`):** Direkt auf jeder Spielkarte (`🔔`) oder über die 1-Tap-Schnellleiste im Match-Center lassen sich Erinnerungen individuell pro Partie aktivieren – unabhängig von den Favoriten-Clubs.
+- **Android Sperrbildschirm Live-Game-Tracker:** Fortlaufende Live-Spielstand-Benachrichtigung auf dem Sperrbildschirm während laufender Spiele der Favoriten oder erinnerter Partien.
 - Automatische Hintergrund-Auswertung & deduplizierter Versand für **Tip-Off-Alarme** (15 Min. vor Spielbeginn via `WorkManager`), **Viertel-/Halbzeit-/Endergebnisse** und **Crunch-Time Close-Game-Alerts** (Q4 `< 3:00` Restzeit bei `<= 5` Punkten Differenz) inkl. direktem **Deep-Link ins Live-Spiel** – vollständig lokalisiert in `EN`, `DE`, `FR`, `IT`, `ES` und `EL`.
-- Play-Protect-konformer **In-App-Updater** (`CourtsideAppUpdateManager.kt`) mit optionalem **Beta- & Pre-Release-Kanal** sowie integriertem **Test-Push-Button** im Einstellungs-Tab.
+- Play-Protect-konformer **In-App-Updater** (`CourtsideAppUpdateManager.kt` / `CourtsideLiveEngine.swift`) mit optionalem **Beta- & Pre-Release-Kanal** sowie integriertem **Test-Push-Button** im Einstellungs-Tab.
 
 ---
 
 ## 🛠️ Tech-Stack
-- **UI:** 100 % Kotlin, Jetpack Compose, Material 3 Adaptive (`ListDetailPaneScaffold`), Jetpack WindowManager (`androidx.window:window`)
-- **Architektur:** Clean Architecture, MVVM / MVI (`CourtsideViewModel`), Kotlin Coroutines & `StateFlow`, Hilt DI
-- **Persistenz & Netzwerk:** Room Database (`CourtsideDatabase`), Jetpack DataStore & Quick-Boot SharedPreferences (`CourtsidePreferencesDataStore`), Retrofit + Kotlinx Serialization (`EuroLeagueApiService`)
-- **CI/CD:** GitHub Actions Workflow (`.github/workflows/android-build.yml`) führt bei jedem Push automatisch die Unit-Tests aus, baut das signierte Release- & Debug-APK und veröffentlicht es unter [GitHub Releases](https://github.com/petrosvassiliou/euroleague-courtside/releases).
+- **Android & Googlebook OS:** 100 % Kotlin, Jetpack Compose, Material 3 Adaptive (`ListDetailPaneScaffold`), Jetpack WindowManager (`androidx.window:window`), Native Android `AppWidgetProvider` (`CourtsideAppWidgetProvider` & `CourtsideStandingsWidgetProvider`)
+- **macOS (`14.0+`):** Native Swift 6, SwiftUI & AppKit (`Liquid Glass`), Native `WidgetKit` App Extension (`EuroLeagueCourtsideWidget.appex`), `NSStatusItem` Menüleisten-Ticker
+- **Architektur & Persistenz:** Clean Architecture, MVVM / MVI (`CourtsideViewModel`), Room Database v2 & Offline Gamecast Cache v2, Jetpack DataStore, Retrofit + Kotlinx Serialization / `URLSession`
+- **CI/CD:** Paralleler GitHub Actions Workflow (`.github/workflows/android-build.yml`) führt bei jedem Push automatisch die Unit-Tests auf Ubuntu & macOS aus, baut die signierten Android-Artefakte (`.apk`, `.aab`) sowie die macOS-Pakete (`.dmg`, `.zip`) und veröffentlicht sie unter [GitHub Releases](https://github.com/petrosvassiliou/euroleague-courtside/releases).

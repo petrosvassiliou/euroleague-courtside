@@ -238,6 +238,29 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
             vm.selectedSettingsPane = 0
             try? await Task.sleep(nanoseconds: 180_000_000)
 
+            // Smoke-test all 6 languages & WidgetKit deep-link routing (`courtside://`)
+            let initialLang = vm.language
+            for lang in AppLanguage.allCases {
+                vm.selectLanguage(lang)
+                try? await Task.sleep(nanoseconds: 60_000_000)
+            }
+            vm.selectLanguage(initialLang)
+
+            if let firstGame = vm.games.first {
+                if let gameDeepLink = URL(string: "courtside://game/\(firstGame.id)?round=\(firstGame.round)") {
+                    vm.handleDeepLink(gameDeepLink)
+                    try? await Task.sleep(nanoseconds: 80_000_000)
+                }
+            }
+            if let standingsDeepLink = URL(string: "courtside://standings") {
+                vm.handleDeepLink(standingsDeepLink)
+                try? await Task.sleep(nanoseconds: 80_000_000)
+            }
+            if let teamDeepLink = URL(string: "courtside://myteam") {
+                vm.handleDeepLink(teamDeepLink)
+                try? await Task.sleep(nanoseconds: 80_000_000)
+            }
+
             if let idx = CommandLine.arguments.firstIndex(of: "--capture-shot"),
                idx + 1 < CommandLine.arguments.count {
                 let outPath = CommandLine.arguments[idx + 1]

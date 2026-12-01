@@ -1,4 +1,4 @@
-name: Android & Googlebook OS CI Build
+name: Android, Googlebook OS & macOS Liquid Glass CI Build
 
 on:
   push:
@@ -9,6 +9,10 @@ on:
   schedule:
     - cron: '0 6 * * *'
   workflow_dispatch:
+
+concurrency:
+  group: courtside-ci-${{ github.sha }}
+  cancel-in-progress: true
 
 jobs:
   build-and-test:
@@ -112,17 +116,17 @@ jobs:
             fi
           else
             TITLE="EuroLeague Courtside ${TAG} (Build ${VER_CODE} — Official Release • Android APK/AAB & macOS Liquid Glass DMG)"
-            NOTES="🏀 **EuroLeague Courtside ${TAG} (Build \`${VER_CODE}\`)** — Offizielles Release für **Android (\`.apk\` & \`.aab\`)** und **macOS Liquid Glass (\`.dmg\` & \`.zip\`)** mit **Daylight & Obsidian Liquid Glass**, **Menüleisten- & Sperrbildschirm-Live-Ticker**, **Offline-Gamecast-Caching**, **Erststart-Onboarding**, **5s High-Speed Live-Ticker**, **spielspezifischen Erinnerungen** (\`Q1\`, \`Halbzeit\`, \`Q3\`, \`Crunch-Time\`, \`Endergebnis\`) in allen 6 Sprachen (\`EN\`, \`DE\`, \`FR\`, \`IT\`, \`ES\`, \`EL\`)."
+            NOTES="🏀 **EuroLeague Courtside ${TAG} (Build \`${VER_CODE}\`)** — Offizielles Release für **Android (\`.apk\` & \`.aab\`)**, **Googlebook OS** und **macOS Liquid Glass (\`.dmg\` & \`.zip\`)** mit **nativen macOS \`WidgetKit\`- & Android-Startbildschirm-Widgets (\`Courtside Live & Matchday\` + \`EuroLeague Standings\`)**, **macOS-Einstellungen (\`⌘,\`) & Menüleisten-Live-Ticker**, **Android Sperrbildschirm Live-Game-Tracker**, **Offline-Gamecast-Caching (Room v2 / JSON v2)**, **Erststart-Onboarding**, **5s High-Speed Live-Ticker** sowie **spielspezifischen Erinnerungen** (\`Q1\`, \`Halbzeit\`, \`Q3\`, \`Crunch-Time\`, \`Endergebnis\`) in allen 6 Sprachen (\`EN\`, \`DE\`, \`FR\`, \`IT\`, \`ES\`, \`EL\`)."
             if gh release view "${TAG}" >/dev/null 2>&1; then
-              gh release edit "${TAG}" --title "${TITLE}" --notes "${NOTES}" --latest
+              gh release edit "${TAG}" --title "${TITLE}" --latest
             else
-              gh release create "${TAG}" --title "${TITLE}" --notes "${NOTES}" --latest || gh release edit "${TAG}" --title "${TITLE}" --notes "${NOTES}" --latest
+              gh release create "${TAG}" --title "${TITLE}" --notes "${NOTES}" --latest || gh release edit "${TAG}" --title "${TITLE}" --latest
             fi
           fi
-          gh release upload "${TAG}" "app/build/outputs/apk/release/EuroLeague-Courtside-${TAG}.apk" --clobber
-          gh release upload "${TAG}" "app/build/outputs/bundle/release/EuroLeague-Courtside-${TAG}.aab" --clobber
-          gh release upload "${TAG}" "app/build/outputs/apk/debug/EuroLeague-Courtside-${TAG}-debug.apk" --clobber
-          gh release upload "${TAG}" app/src/main/assets/euroleague_live_snapshot.json --clobber
+          gh release upload "${TAG}" "app/build/outputs/apk/release/EuroLeague-Courtside-${TAG}.apk" --clobber || (sleep 3 && gh release upload "${TAG}" "app/build/outputs/apk/release/EuroLeague-Courtside-${TAG}.apk" --clobber)
+          gh release upload "${TAG}" "app/build/outputs/bundle/release/EuroLeague-Courtside-${TAG}.aab" --clobber || (sleep 3 && gh release upload "${TAG}" "app/build/outputs/bundle/release/EuroLeague-Courtside-${TAG}.aab" --clobber)
+          gh release upload "${TAG}" "app/build/outputs/apk/debug/EuroLeague-Courtside-${TAG}-debug.apk" --clobber || (sleep 3 && gh release upload "${TAG}" "app/build/outputs/apk/debug/EuroLeague-Courtside-${TAG}-debug.apk" --clobber)
+          gh release upload "${TAG}" app/src/main/assets/euroleague_live_snapshot.json --clobber || (sleep 3 && gh release upload "${TAG}" app/src/main/assets/euroleague_live_snapshot.json --clobber)
 
   macos-liquid-glass-build:
     runs-on: macos-15
@@ -168,5 +172,5 @@ jobs:
               gh release create "${TAG}" --title "EuroLeague Courtside ${TAG} (Build ${VER_CODE} — Official Release • Android & macOS Liquid Glass)" --notes "Official Release ${TAG} (Android APK/AAB + macOS Liquid Glass DMG/ZIP)" --latest || true
             fi
           fi
-          gh release upload "${TAG}" "macos/dist/EuroLeague-Courtside-${TAG}-macOS.dmg" --clobber
-          gh release upload "${TAG}" "macos/dist/EuroLeague-Courtside-${TAG}-macOS.zip" --clobber
+          gh release upload "${TAG}" "macos/dist/EuroLeague-Courtside-${TAG}-macOS.dmg" --clobber || (sleep 3 && gh release upload "${TAG}" "macos/dist/EuroLeague-Courtside-${TAG}-macOS.dmg" --clobber)
+          gh release upload "${TAG}" "macos/dist/EuroLeague-Courtside-${TAG}-macOS.zip" --clobber || (sleep 3 && gh release upload "${TAG}" "macos/dist/EuroLeague-Courtside-${TAG}-macOS.zip" --clobber)

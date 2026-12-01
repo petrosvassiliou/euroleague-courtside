@@ -123,6 +123,9 @@ struct CourtsideMacTestsRunner {
         check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0-beta.2", "v2.0.0-beta.1") > 0, "SemVer beta comparison failed")
         check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0-beta.6", "v2.0.0-beta.4") > 0, "SemVer beta.6 > beta.4 failed")
         check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0", "v2.0.0-beta.6") > 0, "SemVer final vs beta failed")
+        check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0", "v2.0.0-beta.13") > 0, "SemVer v2.0.0 final vs beta.13 failed")
+        check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0", "v1.8.0") > 0, "SemVer v2.0.0 vs v1.8.0 failed")
+        check(CourtsideLiveEngine.currentVersionName == "2.0.0" && CourtsideLiveEngine.currentBuildNumber == 38, "Expected official v2.0.0 (Build 38)")
 
         let sampleReleasesJson = """
         [
