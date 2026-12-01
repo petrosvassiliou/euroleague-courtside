@@ -2,278 +2,266 @@ import SwiftUI
 import AppKit
 import CourtsideCore
 
-// MARK: - TAB 5 (⌘5): SETTINGS, 6 LANGUAGES, LIQUID GLASS APPEARANCE, MENU BAR TRACKER & UPDATER
+// MARK: - NATIVE MACOS SETTINGS WINDOW (⌘, — EuroLeague Courtside → Settings…)
 
-struct SettingsMacView: View {
+struct MacSettingsWindowContainer: View {
+    @ObservedObject private var vm = CourtsideViewModel.shared
+
+    var body: some View {
+        MacSettingsWindowView(vm: vm)
+            .environment(\.glassPalette, vm.palette)
+            .environment(\.colorScheme, vm.themeMode.isLight ? .light : .dark)
+    }
+}
+
+struct MacSettingsWindowView: View {
     @ObservedObject var vm: CourtsideViewModel
     @Environment(\.glassPalette) private var palette
 
-    var body: some View {
-        ScrollView {
-            HStack(alignment: .top, spacing: 18) {
-                // Left Column: Language, Appearance & Onboarding
-                VStack(alignment: .leading, spacing: 14) {
-                    // 1. 6-Language Switcher
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            Text(vm.strings.languageSectionTitle)
-                                .font(.system(size: 15, weight: .black, design: .rounded))
-                                .foregroundStyle(palette.primaryText)
-                            Spacer()
-                            Text("v\(CourtsideLiveEngine.currentVersionName) (Build \(CourtsideLiveEngine.currentBuildNumber))")
-                                .font(.system(size: 11, weight: .black, design: .rounded))
-                                .foregroundStyle(palette.euroLeagueOrange)
-                                .padding(.horizontal, 9)
-                                .padding(.vertical, 4)
-                                .background(palette.euroLeagueOrange.opacity(0.15), in: Capsule())
-                        }
-
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
-                            ForEach(AppLanguage.allCases) { lang in
-                                let active = vm.language == lang
-                                Button {
-                                    vm.selectLanguage(lang)
-                                } label: {
-                                    HStack(spacing: 6) {
-                                        Text(lang.flagEmoji)
-                                        Text(lang.nativeName)
-                                            .font(.system(size: 12, weight: active ? .black : .semibold))
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.85)
-                                    }
-                                    .foregroundStyle(active ? palette.euroLeagueOrange : palette.primaryText)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 8)
-                                    .background(active ? palette.euroLeagueOrange.opacity(0.16) : palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .padding(16)
-                    .liquidGlassCard(cornerRadius: 18, isSelected: true, accentGlow: palette.euroLeagueOrange)
-
-                    // 2. Daylight & Obsidian Liquid Glass Theme Switcher
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(vm.strings.themeSectionTitle)
-                            .font(.system(size: 15, weight: .black, design: .rounded))
-                            .foregroundStyle(palette.primaryText)
-
-                        HStack(spacing: 10) {
-                            ForEach([(AppThemeMode.light, vm.strings.lightModeLabel), (AppThemeMode.dark, vm.strings.darkModeLabel)], id: \.0.id) { (mode, label) in
-                                let selected = vm.themeMode == mode
-                                Button {
-                                    vm.selectThemeMode(mode)
-                                } label: {
-                                    Text(label)
-                                        .font(.system(size: 12, weight: selected ? .black : .semibold))
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.82)
-                                        .foregroundStyle(selected ? palette.euroLeagueOrange : palette.primaryText)
-                                        .frame(maxWidth: .infinity)
-                                        .padding(.horizontal, 10)
-                                        .padding(.vertical, 10)
-                                        .background(selected ? palette.euroLeagueOrange.opacity(0.16) : palette.pillSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .padding(16)
-                    .liquidGlassCard(cornerRadius: 18)
-
-                    // 3. GitHub Releases macOS Updater
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(vm.strings.updateSectionTitle)
-                            .font(.system(size: 15, weight: .black, design: .rounded))
-                            .foregroundStyle(palette.primaryText)
-
-                        Toggle(isOn: Binding(
-                            get: { vm.betaUpdatesEnabled },
-                            set: { vm.setBetaUpdates($0) }
-                        )) {
-                            Text(vm.strings.betaUpdateChannelTitle)
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(palette.primaryText)
-                        }
-                        .toggleStyle(.switch)
-
-                        let statusLine: String = {
-                            switch vm.updateResult.status {
-                            case .checking: return "Checking GitHub Releases…"
-                            case .updateAvailable: return "🚀 Update Available: v\(vm.updateResult.latestVersionName)"
-                            case .error: return "⚠️ \(vm.updateResult.errorMessage ?? "Unreachable")"
-                            default: return "\(vm.strings.upToDateLabel) (v\(CourtsideLiveEngine.currentVersionName))"
-                            }
-                        }()
-
-                        Text(statusLine)
-                            .font(.system(size: 12, weight: .heavy))
-                            .foregroundStyle(vm.updateResult.status == .error ? palette.neonMissedRed : palette.neonMadeGreen)
-
-                        HStack(spacing: 8) {
-                            Button {
-                                Task { await vm.checkForUpdates(manual: true) }
-                            } label: {
-                                Text(vm.strings.checkForUpdatesButton)
-                                    .font(.system(size: 12, weight: .black))
-                                    .singleLinePill()
-                                    .foregroundStyle(.white)
-                                    .padding(.horizontal, 14)
-                                    .padding(.vertical, 8)
-                                    .background(palette.euroLeagueOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                            .fixedSize(horizontal: true, vertical: false)
-
-                            if vm.updateResult.status == .updateAvailable {
-                                Button {
-                                    Task { await vm.installAndRelaunchMacUpdate() }
-                                } label: {
-                                    Text(vm.isInstallingUpdate ? "⏳ Updating…" : "⚡ Update & Relaunch v\(vm.updateResult.latestVersionName)")
-                                        .font(.system(size: 12, weight: .black))
-                                        .singleLinePill()
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 8)
-                                        .background(palette.neonMadeGreen, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                                .fixedSize(horizontal: true, vertical: false)
-
-                                if let dmgUrl = URL(string: vm.updateResult.macDownloadUrl.isEmpty ? vm.updateResult.htmlUrl : vm.updateResult.macDownloadUrl) {
-                                    Button {
-                                        NSWorkspace.shared.open(dmgUrl)
-                                    } label: {
-                                        Text(".dmg")
-                                            .font(.system(size: 12, weight: .bold))
-                                            .singleLinePill()
-                                            .foregroundStyle(palette.primaryText)
-                                            .padding(.horizontal, 11)
-                                            .padding(.vertical, 8)
-                                            .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .fixedSize(horizontal: true, vertical: false)
-                                }
-                            }
-                        }
-                    }
-                    .padding(16)
-                    .liquidGlassCard(cornerRadius: 18)
-                }
-                .frame(maxWidth: .infinity)
-
-                // Right Column: Menu Bar Live Scoreboard & macOS Notifications
-                VStack(alignment: .leading, spacing: 14) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(vm.strings.notificationChannelsTitle)
-                            .font(.system(size: 15, weight: .black, design: .rounded))
-                            .foregroundStyle(palette.primaryText)
-
-                        settingToggleRow(
-                            badge: "MENU BAR",
-                            title: vm.strings.menuBarTrackerTitle,
-                            subtitle: vm.strings.menuBarTrackerSubtitle,
-                            isOn: Binding(get: { vm.menuBarTrackerEnabled }, set: { vm.setMenuBarTracker($0) })
-                        )
-
-                        settingToggleRow(
-                            badge: "TIP-OFF",
-                            title: "\(vm.strings.tipOffChannelTitle) (\(vm.primaryTeam.code))",
-                            subtitle: "15-minute tip-off reminder via macOS Notification Center",
-                            isOn: Binding(
-                                get: { vm.tipOffEnabled },
-                                set: { vm.updateNotificationChannels(tipOff: $0, htFinal: vm.halftimeFinalEnabled, closeGame: vm.closeGameAlertEnabled) }
-                            )
-                        )
-
-                        settingToggleRow(
-                            badge: "SCORES",
-                            title: vm.strings.scoresChannelTitle,
-                            subtitle: "Halftime & Final score notifications for favorite clubs and armed games",
-                            isOn: Binding(
-                                get: { vm.halftimeFinalEnabled },
-                                set: { vm.updateNotificationChannels(tipOff: vm.tipOffEnabled, htFinal: $0, closeGame: vm.closeGameAlertEnabled) }
-                            )
-                        )
-
-                        settingToggleRow(
-                            badge: "CRUNCH",
-                            title: vm.strings.closeGameChannelTitle,
-                            subtitle: "Instant alert when a 4th-quarter game is within 5 points under 3:00",
-                            isOn: Binding(
-                                get: { vm.closeGameAlertEnabled },
-                                set: { vm.updateNotificationChannels(tipOff: vm.tipOffEnabled, htFinal: vm.halftimeFinalEnabled, closeGame: $0) }
-                            )
-                        )
-
-                        VStack(spacing: 8) {
-                            Button {
-                                vm.sendInstantTestNotification()
-                            } label: {
-                                Text(vm.strings.sendTestPushButton)
-                                    .font(.system(size: 12, weight: .black))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                                    .foregroundStyle(.white)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
-                                    .background(palette.euroLeagueOrange, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-
-                            Button {
-                                vm.showOnboardingSheet = true
-                            } label: {
-                                Text(vm.strings.replayOnboardingButton)
-                                    .font(.system(size: 12, weight: .bold))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.85)
-                                    .foregroundStyle(palette.primaryText)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
-                                    .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                    }
-                    .padding(16)
-                    .liquidGlassCard(cornerRadius: 18)
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .padding(20)
+    private var generalTabTitle: String {
+        switch vm.language {
+        case .en: return "General"
+        case .de: return "Allgemein"
+        case .fr: return "Général"
+        case .it: return "Generali"
+        case .es: return "General"
+        case .el: return "Γενικά"
         }
     }
 
-    private func settingToggleRow(badge: String, title: String, subtitle: String, isOn: Binding<Bool>) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(badge)
-                        .font(.system(size: 9, weight: .black))
-                        .foregroundStyle(palette.euroLeagueOrange)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(palette.euroLeagueOrange.opacity(0.15), in: Capsule())
-                    Text(title)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(palette.primaryText)
-                }
-                Text(subtitle)
-                    .font(.system(size: 11))
-                    .foregroundStyle(palette.mutedText)
-            }
-            Spacer()
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
+    private var notificationsTabTitle: String {
+        switch vm.language {
+        case .en: return "Notifications"
+        case .de: return "Mitteilungen"
+        case .fr: return "Notifications"
+        case .it: return "Notifiche"
+        case .es: return "Notificaciones"
+        case .el: return "Ειδοποιήσεις"
         }
-        .padding(10)
-        .background(palette.pillSurface.opacity(0.65), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+    }
+
+    private var updatesTabTitle: String {
+        switch vm.language {
+        case .en: return "Updates"
+        case .de: return "Updates"
+        case .fr: return "Mises à jour"
+        case .it: return "Aggiornamenti"
+        case .es: return "Actualizaciones"
+        case .el: return "Ενημερώσεις"
+        }
+    }
+
+    var body: some View {
+        TabView(selection: $vm.selectedSettingsPane) {
+            generalSettingsPane
+                .tabItem {
+                    Label(generalTabTitle, systemImage: "gearshape")
+                }
+                .tag(0)
+
+            notificationsSettingsPane
+                .tabItem {
+                    Label(notificationsTabTitle, systemImage: "bell.badge")
+                }
+                .tag(1)
+
+            updatesSettingsPane
+                .tabItem {
+                    Label(updatesTabTitle, systemImage: "arrow.triangle.2.circlepath")
+                }
+                .tag(2)
+        }
+        .frame(width: 580, height: 430)
+    }
+
+    // MARK: Tab 1 — General (My Club, Language, Appearance, Onboarding)
+
+    private var generalSettingsPane: some View {
+        Form {
+            Section(vm.strings.navMyTeam) {
+                Picker(selection: Binding(
+                    get: { vm.primaryTeam.id },
+                    set: { vm.selectPrimaryTeam($0) }
+                )) {
+                    ForEach(vm.standings) { club in
+                        Text("\(club.name) (\(club.code))").tag(club.id)
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        ClubCrestView(team: vm.primaryTeam, size: 20)
+                        Text(vm.strings.navMyTeam)
+                    }
+                }
+
+                LabeledContent("") {
+                    Button {
+                        NSApplication.shared.activate(ignoringOtherApps: true)
+                        NSApplication.shared.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+                        vm.showOnboardingSheet = true
+                    } label: {
+                        Text(vm.strings.replayOnboardingButton)
+                            .singleLinePill()
+                    }
+                }
+            }
+
+            Section(vm.strings.languageSectionTitle) {
+                Picker(selection: Binding(
+                    get: { vm.language },
+                    set: { vm.selectLanguage($0) }
+                )) {
+                    ForEach(AppLanguage.allCases) { lang in
+                        Text("\(lang.flagEmoji)  \(lang.nativeName)").tag(lang)
+                    }
+                } label: {
+                    Label("Language", systemImage: "globe")
+                }
+            }
+
+            Section(vm.strings.themeSectionTitle) {
+                Picker(selection: Binding(
+                    get: { vm.themeMode },
+                    set: { vm.selectThemeMode($0) }
+                )) {
+                    Text(vm.strings.lightModeLabel).tag(AppThemeMode.light)
+                    Text(vm.strings.darkModeLabel).tag(AppThemeMode.dark)
+                } label: {
+                    Label("Appearance", systemImage: "paintbrush")
+                }
+                .pickerStyle(.inline)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    // MARK: Tab 2 — Notifications & Menu Bar Scoreboard
+
+    private var notificationsSettingsPane: some View {
+        Form {
+            Section(vm.strings.menuBarTrackerTitle) {
+                Toggle(isOn: Binding(
+                    get: { vm.menuBarTrackerEnabled },
+                    set: { vm.setMenuBarTracker($0) }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(vm.strings.menuBarTrackerTitle)
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(vm.strings.menuBarTrackerSubtitle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+
+            Section(vm.strings.notificationChannelsTitle) {
+                Toggle(
+                    "\(vm.strings.tipOffChannelTitle) (\(vm.primaryTeam.code))",
+                    isOn: Binding(
+                        get: { vm.tipOffEnabled },
+                        set: { vm.updateNotificationChannels(tipOff: $0, htFinal: vm.halftimeFinalEnabled, closeGame: vm.closeGameAlertEnabled) }
+                    )
+                )
+
+                Toggle(
+                    vm.strings.scoresChannelTitle,
+                    isOn: Binding(
+                        get: { vm.halftimeFinalEnabled },
+                        set: { vm.updateNotificationChannels(tipOff: vm.tipOffEnabled, htFinal: $0, closeGame: vm.closeGameAlertEnabled) }
+                    )
+                )
+
+                Toggle(
+                    vm.strings.closeGameChannelTitle,
+                    isOn: Binding(
+                        get: { vm.closeGameAlertEnabled },
+                        set: { vm.updateNotificationChannels(tipOff: vm.tipOffEnabled, htFinal: vm.halftimeFinalEnabled, closeGame: $0) }
+                    )
+                )
+
+                LabeledContent("") {
+                    Button {
+                        vm.sendInstantTestNotification()
+                    } label: {
+                        Text(vm.strings.sendTestPushButton)
+                            .singleLinePill()
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(palette.euroLeagueOrange)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    // MARK: Tab 3 — Software Update (GitHub Releases)
+
+    private var updatesSettingsPane: some View {
+        let statusLine: String = {
+            switch vm.updateResult.status {
+            case .checking: return "Checking GitHub Releases…"
+            case .updateAvailable: return "🚀 Update Available: v\(vm.updateResult.latestVersionName)"
+            case .error: return "⚠️ \(vm.updateResult.errorMessage ?? "Unreachable")"
+            default: return "\(vm.strings.upToDateLabel) (v\(vm.installedVersionString))"
+            }
+        }()
+
+        return Form {
+            Section(vm.strings.updateSectionTitle) {
+                LabeledContent("Installed Version") {
+                    Text("v\(vm.installedVersionString) (Build \(CourtsideLiveEngine.currentBuildNumber))")
+                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .foregroundStyle(palette.euroLeagueOrange)
+                }
+
+                Toggle(
+                    vm.strings.betaUpdateChannelTitle,
+                    isOn: Binding(
+                        get: { vm.betaUpdatesEnabled },
+                        set: { vm.setBetaUpdates($0) }
+                    )
+                )
+
+                LabeledContent("Status") {
+                    HStack(spacing: 6) {
+                        if vm.updateResult.status == .checking {
+                            ProgressView().controlSize(.small)
+                        }
+                        Text(statusLine)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(vm.updateResult.status == .error ? palette.neonMissedRed : palette.neonMadeGreen)
+                    }
+                }
+
+                LabeledContent("") {
+                    HStack(spacing: 8) {
+                        Button {
+                            Task { await vm.checkForUpdates(manual: true) }
+                        } label: {
+                            Text(vm.strings.checkForUpdatesButton)
+                                .singleLinePill()
+                        }
+
+                        if vm.updateResult.status == .updateAvailable {
+                            Button {
+                                Task { await vm.installAndRelaunchMacUpdate() }
+                            } label: {
+                                Text(vm.isInstallingUpdate ? "⏳ Updating…" : "⚡ Update & Relaunch v\(vm.updateResult.latestVersionName)")
+                                    .singleLinePill()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(palette.neonMadeGreen)
+
+                            if let dmgUrl = URL(string: vm.updateResult.macDownloadUrl.isEmpty ? vm.updateResult.htmlUrl : vm.updateResult.macDownloadUrl) {
+                                Button(".dmg") {
+                                    NSWorkspace.shared.open(dmgUrl)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 

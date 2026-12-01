@@ -42,11 +42,6 @@ struct EuroLeagueCourtsideMacApp: App {
                 }
                 .keyboardShortcut("4", modifiers: [.command])
 
-                Button("Settings") {
-                    Task { @MainActor in CourtsideViewModel.shared.selectedTab = .settings }
-                }
-                .keyboardShortcut("5", modifiers: [.command])
-
                 Divider()
 
                 Button("Live Sync") {
@@ -62,6 +57,11 @@ struct EuroLeagueCourtsideMacApp: App {
                 }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
             }
+        }
+
+        // Standard macOS Settings window (`⌘,` / EuroLeague Courtside → Settings…)
+        Settings {
+            MacSettingsWindowContainer()
         }
     }
 }
@@ -139,6 +139,10 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
         showWindowItem.target = self
         menu.addItem(showWindowItem)
 
+        let settingsItem = NSMenuItem(title: "\(vm.strings.navSettings)…", action: #selector(openSettingsFromStatusMenu), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
         menu.addItem(.separator())
         let quitItem = NSMenuItem(title: "Quit EuroLeague Courtside", action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
@@ -164,6 +168,17 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
     @objc private func bringWindowToFront() {
         NSApplication.shared.activate(ignoringOtherApps: true)
         NSApplication.shared.windows.first?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func openSettingsFromStatusMenu() {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        if let handler = CourtsideViewModel.shared.openSettingsHandler {
+            handler()
+        } else if let appMenu = NSApplication.shared.mainMenu?.items.first?.submenu,
+                  let commaItem = appMenu.items.first(where: { $0.keyEquivalent == "," }),
+                  let action = commaItem.action {
+            NSApplication.shared.sendAction(action, to: commaItem.target, from: commaItem)
+        }
     }
 
     @objc private func quitApp() {
@@ -194,27 +209,26 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
             try? await Task.sleep(nanoseconds: 180_000_000)
             vm.selectThemeMode(.light)
 
+            // Smoke-test native macOS Settings window (`⌘,`) across all 3 toolbar panes
+            openSettingsFromStatusMenu()
+            for pane in 0...2 {
+                vm.selectedSettingsPane = pane
+                try? await Task.sleep(nanoseconds: 160_000_000)
+            }
+            vm.selectedSettingsPane = 0
+            try? await Task.sleep(nanoseconds: 180_000_000)
+
             if let idx = CommandLine.arguments.firstIndex(of: "--capture-shot"),
                idx + 1 < CommandLine.arguments.count {
                 let outPath = CommandLine.arguments[idx + 1]
-                let prevLang = vm.language
-                vm.selectLanguage(.el)
-                vm.selectedTab = .matchCenter
-                vm.selectedRound = 15
-                vm.ensureSelectedGameInRound()
-                if let win = NSApplication.shared.windows.first {
-                    win.setContentSize(NSSize(width: 1040, height: 680))
-                }
-                try? await Task.sleep(nanoseconds: 350_000_000)
-                if let win = NSApplication.shared.windows.first,
-                   let view = win.contentView,
+                let settingsWin = NSApplication.shared.windows.first(where: { $0.frame.width >= 450 && $0.frame.width <= 750 && $0.isVisible })
+                if let view = settingsWin?.contentView,
                    let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                     view.cacheDisplay(in: view.bounds, to: rep)
                     if let png = rep.representation(using: .png, properties: [:]) {
                         try? png.write(to: URL(fileURLWithPath: outPath), options: .atomic)
                     }
                 }
-                vm.selectLanguage(prevLang)
             }
 
             vm.selectedTab = .myTeam
@@ -242,6 +256,7 @@ struct MacRootContainerView: View {
 struct MacRootShellView: View {
     @ObservedObject var vm: CourtsideViewModel
     @Environment(\.glassPalette) private var palette
+    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
@@ -268,8 +283,6 @@ struct MacRootShellView: View {
                             StandingsMacView(vm: vm)
                         case .analytics:
                             AnalyticsMacView(vm: vm)
-                        case .settings:
-                            SettingsMacView(vm: vm)
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -287,6 +300,9 @@ struct MacRootShellView: View {
                     .padding(22)
                     .transition(.opacity)
             }
+        }
+        .onAppear {
+            vm.openSettingsHandler = { openSettings() }
         }
         .sheet(item: $vm.selectedPlayerProfile) { player in
             PlayerScoutingSheet(player: player, vm: vm)
@@ -380,6 +396,15 @@ struct MacRootShellView: View {
                         .background(palette.pillSurface, in: Circle())
                 }
                 .buttonStyle(.plain)
+
+                SettingsLink {
+                    Image(systemName: "gearshape.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(palette.secondaryText)
+                        .padding(7)
+                        .background(palette.pillSurface, in: Circle())
+                }
+                .buttonStyle(.plain)
             }
             .padding(10)
             .background(palette.pillSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
@@ -415,7 +440,8 @@ struct MacRootShellView: View {
 
             Button {
                 if vm.updateResult.status == .updateAvailable {
-                    vm.selectedTab = .settings
+                    vm.selectedSettingsPane = 2
+                    openSettings()
                 } else {
                     Task { await vm.checkForUpdates(manual: true) }
                 }

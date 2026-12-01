@@ -235,8 +235,8 @@ public struct AppReleaseCheckResult: Hashable, Sendable {
 
 public enum CourtsideLiveEngine {
 
-    public static let currentVersionName = "2.0.0-beta.6"
-    public static let currentBuildNumber = 30
+    public static let currentVersionName = "2.0.0-beta.7"
+    public static let currentBuildNumber = 31
 
     /// Cloudflare 3-second cache-busting bucket (`&_t=`) matching Android's high-speed 5s ticker.
     public static func buildLiveApiUrl(

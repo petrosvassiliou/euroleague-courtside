@@ -8,7 +8,6 @@ public enum MacCourtsideTab: String, CaseIterable, Identifiable {
     case matchCenter
     case standings
     case analytics
-    case settings
 
     public var id: String { rawValue }
 
@@ -18,7 +17,6 @@ public enum MacCourtsideTab: String, CaseIterable, Identifiable {
         case .matchCenter: return "basketball.fill"
         case .standings: return "trophy.fill"
         case .analytics: return "chart.xyaxis.line"
-        case .settings: return "slider.horizontal.3"
         }
     }
 
@@ -28,7 +26,6 @@ public enum MacCourtsideTab: String, CaseIterable, Identifiable {
         case .matchCenter: return "2"
         case .standings: return "3"
         case .analytics: return "4"
-        case .settings: return "5"
         }
     }
 
@@ -38,7 +35,6 @@ public enum MacCourtsideTab: String, CaseIterable, Identifiable {
         case .matchCenter: return s.navMatchday
         case .standings: return s.navStandings
         case .analytics: return s.navAnalytics
-        case .settings: return s.navSettings
         }
     }
 }
@@ -49,6 +45,8 @@ final class CourtsideViewModel: ObservableObject {
 
     // Navigation & Modals
     @Published var selectedTab: MacCourtsideTab = .myTeam
+    @Published var selectedSettingsPane: Int = 0 // 0 = General, 1 = Notifications, 2 = Updates
+    var openSettingsHandler: (() -> Void)? = nil
     @Published var selectedStandingsTeam: EuroLeagueTeam? = nil
     @Published var selectedPlayerProfile: PlayerProfile? = nil
     @Published var reminderSheetGame: EuroLeagueGame? = nil
