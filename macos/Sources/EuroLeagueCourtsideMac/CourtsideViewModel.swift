@@ -222,7 +222,7 @@ final class CourtsideViewModel: ObservableObject {
         return path.hasPrefix("/Applications/") || path.contains("/Applications/")
     }
 
-    func registerMacOSWidgetExtension() {
+    func registerMacOSWidgetExtension(resetChronodBackoff: Bool = false) {
         let bundleURL = Bundle.main.bundleURL.standardizedFileURL
         guard bundleURL.pathExtension == "app" else { return }
         let appPath = bundleURL.path
@@ -245,6 +245,9 @@ final class CourtsideViewModel: ObservableObject {
             )
             runTool("/usr/bin/pluginkit", ["-a", appexPath])
             runTool("/usr/bin/pluginkit", ["-e", "use", "-i", "com.euroleague.courtside.macos.widget"])
+            if resetChronodBackoff {
+                runTool("/usr/bin/killall", ["chronod"])
+            }
             await MainActor.run {
                 if Bundle.main.bundleIdentifier != nil {
                     WidgetCenter.shared.reloadAllTimelines()
@@ -255,7 +258,7 @@ final class CourtsideViewModel: ObservableObject {
 
     func reloadNativeMacWidgets() {
         publishWidgetSnapshot()
-        registerMacOSWidgetExtension()
+        registerMacOSWidgetExtension(resetChronodBackoff: true)
         if Bundle.main.bundleIdentifier != nil {
             WidgetCenter.shared.reloadAllTimelines()
         }
@@ -844,6 +847,7 @@ final class CourtsideViewModel: ObservableObject {
             "\(lsreg)" -f -R -trusted "\(targetPath)" 2>/dev/null || true
             /usr/bin/pluginkit -a "\(targetPath)/Contents/PlugIns/EuroLeagueCourtsideWidget.appex" 2>/dev/null || true
             /usr/bin/pluginkit -e use -i com.euroleague.courtside.macos.widget 2>/dev/null || true
+            /usr/bin/killall chronod 2>/dev/null || true
             open "\(targetPath)"
             rm -rf "\(stageDir.path)"
             """

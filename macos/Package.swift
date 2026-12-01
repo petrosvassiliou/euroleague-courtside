@@ -25,7 +25,16 @@ let package = Package(
         .executableTarget(
             name: "EuroLeagueCourtsideWidget",
             dependencies: ["CourtsideCore"],
-            path: "Sources/EuroLeagueCourtsideWidget"
+            path: "Sources/EuroLeagueCourtsideWidget",
+            swiftSettings: [
+                .unsafeFlags(["-application-extension"])
+            ],
+            linkerSettings: [
+                .linkedFramework("Foundation"),
+                .linkedFramework("WidgetKit"),
+                .linkedFramework("SwiftUI"),
+                .unsafeFlags(["-Xlinker", "-e", "-Xlinker", "_NSExtensionMain", "-Xlinker", "-u", "-Xlinker", "_main"])
+            ]
         ),
         .executableTarget(
             name: "CourtsideMacTests",
