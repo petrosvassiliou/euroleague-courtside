@@ -235,8 +235,242 @@ public struct AppReleaseCheckResult: Hashable, Sendable {
 
 public enum CourtsideLiveEngine {
 
-    public static let currentVersionName = "2.0.0-beta.7"
-    public static let currentBuildNumber = 31
+    public static let currentVersionName = "2.0.0-beta.8"
+    public static let currentBuildNumber = 32
+
+    // MARK: - Localized Game Date & Time Formatting + Matchweek Resolution
+
+    public static func localizedTodayTomorrowLabels(for language: AppLanguage) -> (today: String, tomorrow: String, tba: String) {
+        switch language {
+        case .en: return ("Today", "Tomorrow", "TBA")
+        case .de: return ("Heute", "Morgen", "TBA")
+        case .fr: return ("Aujourd'hui", "Demain", "À déterminer")
+        case .it: return ("Oggi", "Domani", "Da definire")
+        case .es: return ("Hoy", "Mañana", "Por definir")
+        case .el: return ("Σήμερα", "Αύριο", "Αναμένεται")
+        }
+    }
+
+    public static func formatTipOffDateTime(
+        _ epochMillis: Int64,
+        language: AppLanguage,
+        includeTime: Bool = true,
+        timeZone: TimeZone = .current,
+        nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) -> String {
+        let labels = localizedTodayTomorrowLabels(for: language)
+        guard epochMillis > 0 else { return labels.tba }
+
+        let date = Date(timeIntervalSince1970: TimeInterval(epochMillis) / 1000.0)
+        let nowDate = Date(timeIntervalSince1970: TimeInterval(nowMillis) / 1000.0)
+        let locale = Locale(identifier: language.rawValue)
+
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+
+        let timeFmt = DateFormatter()
+        timeFmt.locale = locale
+        timeFmt.timeZone = timeZone
+        timeFmt.dateFormat = "HH:mm"
+        let timePart = timeFmt.string(from: date)
+
+        if !includeTime {
+            let shortDateFmt = DateFormatter()
+            shortDateFmt.locale = locale
+            shortDateFmt.timeZone = timeZone
+            shortDateFmt.setLocalizedDateFormatFromTemplate("dMMM")
+            return shortDateFmt.string(from: date)
+        }
+
+        if cal.isDate(date, inSameDayAs: nowDate) {
+            return "\(labels.today) • \(timePart)"
+        }
+        if let tomorrowDate = cal.date(byAdding: .day, value: 1, to: nowDate),
+           cal.isDate(date, inSameDayAs: tomorrowDate) {
+            return "\(labels.tomorrow) • \(timePart)"
+        }
+
+        let dayFmt = DateFormatter()
+        dayFmt.locale = locale
+        dayFmt.timeZone = timeZone
+        dayFmt.setLocalizedDateFormatFromTemplate("EEEdMMM")
+        let dayPart = dayFmt.string(from: date)
+        return "\(dayPart) • \(timePart)"
+    }
+
+    public static func parseIsoEpochMillis(_ rawIso: String?) -> Int64 {
+        guard let raw = rawIso?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else {
+            return 0
+        }
+        let isoFrac = ISO8601DateFormatter()
+        isoFrac.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let d = isoFrac.date(from: raw) {
+            return Int64(d.timeIntervalSince1970 * 1000)
+        }
+        let isoPlain = ISO8601DateFormatter()
+        isoPlain.formatOptions = [.withInternetDateTime]
+        if let d = isoPlain.date(from: raw) {
+            return Int64(d.timeIntervalSince1970 * 1000)
+        }
+        let fallback = DateFormatter()
+        fallback.locale = Locale(identifier: "en_US_POSIX")
+        fallback.timeZone = TimeZone(secondsFromGMT: 0)
+        fallback.dateFormat = "yyyy-MM-dd'T'HH:mm:ss"
+        if let d = fallback.date(from: String(raw.prefix(19))) {
+            return Int64(d.timeIntervalSince1970 * 1000)
+        }
+        return 0
+    }
+
+    /// Resolves the active matchweek round: prioritizes any round with a LIVE game, then advances
+    /// from a completed round (finished > 18h ago) or into this week's upcoming round (within 6 days).
+    public static func resolveCurrentMatchweekRound(
+        games: [EuroLeagueGame],
+        fallbackRound: Int,
+        nowMillis: Int64 = Int64(Date().timeIntervalSince1970 * 1000)
+    ) -> Int {
+        if let liveRound = games.first(where: { $0.status == .live })?.round {
+            return liveRound
+        }
+        let byRound = Dictionary(grouping: games, by: \.round)
+        let sortedRounds = byRound.keys.sorted()
+        guard let nextUpcomingRound = sortedRounds.first(where: { rnd in
+            (byRound[rnd] ?? []).contains { $0.status == .upcoming }
+        }) else {
+            return sortedRounds.last ?? fallbackRound
+        }
+
+        let upcomingRoundGames = byRound[nextUpcomingRound] ?? []
+        let earliestUpcomingMs = upcomingRoundGames
+            .map(\.tipOffEpochMillis)
+            .filter { $0 > 0 }
+            .min() ?? 0
+
+        // If any game in nextUpcomingRound has already been played (split Thu/Fri matchweek in progress), it's active now
+        if upcomingRoundGames.contains(where: { $0.status == .final_ }) {
+            return nextUpcomingRound
+        }
+
+        // If nextUpcomingRound tips off within 6 days (this week's games!), show it as active matchweek
+        if earliestUpcomingMs > 0 && earliestUpcomingMs <= nowMillis + 6 * 86_400_000 {
+            return nextUpcomingRound
+        }
+
+        // Also advance if the previous round is 100% FINAL and its last game tipped off > 18h ago
+        if let prevGames = byRound[nextUpcomingRound - 1],
+           !prevGames.isEmpty,
+           prevGames.allSatisfy({ $0.status == .final_ }) {
+            let latestPrevMs = prevGames.map(\.tipOffEpochMillis).max() ?? 0
+            if latestPrevMs > 0 && nowMillis - latestPrevMs > 18 * 3_600_000 {
+                return nextUpcomingRound
+            }
+        }
+
+        return fallbackRound
+    }
+
+    /// Applies official EuroLeague V2 schedule payload (`/v2/competitions/E/seasons/{season}/games`)
+    /// so rescheduled tip-off dates/times, venues, and completed round scores stay current.
+    public static func applyV2ScheduleJson(rawData: Data, to games: [EuroLeagueGame]) -> [EuroLeagueGame] {
+        struct V2Partials: Decodable {
+            var partials1: Int?
+            var partials2: Int?
+            var partials3: Int?
+            var partials4: Int?
+        }
+        struct V2Side: Decodable {
+            var score: Int?
+            var partials: V2Partials?
+        }
+        struct V2Venue: Decodable {
+            var name: String?
+        }
+        struct V2GameItem: Decodable {
+            var gameCode: Int?
+            var round: Int?
+            var played: Bool?
+            var utcDate: String?
+            var date: String?
+            var gameStatus: String?
+            var local: V2Side?
+            var road: V2Side?
+            var venue: V2Venue?
+        }
+        struct V2Envelope: Decodable {
+            var data: [V2GameItem]?
+        }
+
+        let items: [V2GameItem]
+        if let env = try? JSONDecoder().decode(V2Envelope.self, from: rawData), let data = env.data {
+            items = data
+        } else if let arr = try? JSONDecoder().decode([V2GameItem].self, from: rawData) {
+            items = arr
+        } else {
+            return games
+        }
+
+        guard !items.isEmpty else { return games }
+        var byCode: [Int: V2GameItem] = [:]
+        for item in items {
+            if let gc = item.gameCode, gc > 0 {
+                byCode[gc] = item
+            }
+        }
+        guard !byCode.isEmpty else { return games }
+
+        return games.map { existing in
+            guard let remote = byCode[existing.gameCode] else { return existing }
+            var copy = existing
+            if let r = remote.round, r > 0 {
+                copy.round = r
+            }
+            let parsedTs = parseIsoEpochMillis(remote.utcDate ?? remote.date)
+            if parsedTs > 0 {
+                copy.tipOffEpochMillis = parsedTs
+            }
+            if let vName = remote.venue?.name?.trimmingCharacters(in: .whitespacesAndNewlines), !vName.isEmpty {
+                copy.venueName = vName
+            }
+            let statusStr = (remote.gameStatus ?? "").lowercased()
+            let lScore = remote.local?.score ?? 0
+            let rScore = remote.road?.score ?? 0
+            if statusStr.contains("live") || statusStr.contains("playing") {
+                copy.status = .live
+                if lScore > 0 || rScore > 0 {
+                    copy.homeScore = lScore
+                    copy.awayScore = rScore
+                }
+            } else if remote.played == true || (copy.status == .upcoming && (lScore > 0 || rScore > 0)) {
+                copy.status = .final_
+                copy.homeScore = lScore
+                copy.awayScore = rScore
+                copy.remainingClock = "00:00"
+                if let lp = remote.local?.partials, let rp = remote.road?.partials {
+                    let q1h = lp.partials1 ?? copy.quarters.q1Home
+                    let q2h = lp.partials2 ?? copy.quarters.q2Home
+                    let q3h = lp.partials3 ?? copy.quarters.q3Home
+                    let q4h = lp.partials4 ?? copy.quarters.q4Home
+                    let q1a = rp.partials1 ?? copy.quarters.q1Away
+                    let q2a = rp.partials2 ?? copy.quarters.q2Away
+                    let q3a = rp.partials3 ?? copy.quarters.q3Away
+                    let q4a = rp.partials4 ?? copy.quarters.q4Away
+                    let regH = q1h + q2h + q3h + q4h
+                    let regA = q1a + q2a + q3a + q4a
+                    let hasOt = regH > 0 && (lScore > regH || rScore > regA)
+                    copy.quarters = QuarterScores(
+                        q1Home: q1h, q1Away: q1a,
+                        q2Home: q2h, q2Away: q2a,
+                        q3Home: q3h, q3Away: q3a,
+                        q4Home: q4h, q4Away: q4a,
+                        otHome: hasOt ? max(0, lScore - regH) : copy.quarters.otHome,
+                        otAway: hasOt ? max(0, rScore - regA) : copy.quarters.otAway
+                    )
+                    copy.currentQuarter = hasOt ? 5 : 4
+                }
+            }
+            return copy
+        }.sorted { ($0.round, $0.tipOffEpochMillis, $0.gameCode) < ($1.round, $1.tipOffEpochMillis, $1.gameCode) }
+    }
 
     /// Cloudflare 3-second cache-busting bucket (`&_t=`) matching Android's high-speed 5s ticker.
     public static func buildLiveApiUrl(
@@ -295,9 +529,13 @@ public enum CourtsideLiveEngine {
         }.sorted { ($0.round, $0.tipOffEpochMillis) < ($1.round, $1.tipOffEpochMillis) }
 
         let recomputedTeams = CourtsideAnalytics.recomputeAndSortStandings(teams: snap.teams, games: mappedGames)
+        let resolvedActiveRound = resolveCurrentMatchweekRound(
+            games: mappedGames,
+            fallbackRound: snap.activeRound ?? 14
+        )
         return (
             seasonCode: snap.seasonCode ?? "E2026",
-            activeRound: snap.activeRound ?? 14,
+            activeRound: resolvedActiveRound,
             teams: recomputedTeams,
             players: snap.players,
             games: mappedGames
@@ -713,7 +951,8 @@ public enum CourtsideLiveEngine {
     public static func formatMenuBarLabel(
         games: [EuroLeagueGame],
         primaryTeam: EuroLeagueTeam,
-        perGameReminders: [String: Set<GameReminderType>]
+        perGameReminders: [String: Set<GameReminderType>],
+        language: AppLanguage = .en
     ) -> String {
         let pCanon = CourtsideAnalytics.canonicalClubId(primaryTeam.id)
         let liveTracked = games.first {
@@ -735,6 +974,10 @@ public enum CourtsideLiveEngine {
                 CourtsideAnalytics.canonicalClubId($0.awayTeam.id) == pCanon
             )
         }) {
+            if nextClubGame.tipOffEpochMillis > 0 {
+                let dt = formatTipOffDateTime(nextClubGame.tipOffEpochMillis, language: language)
+                return "🏀 \(nextClubGame.homeTeam.code) vs \(nextClubGame.awayTeam.code) • \(dt)"
+            }
             return "🏀 \(nextClubGame.homeTeam.code) vs \(nextClubGame.awayTeam.code) • R\(nextClubGame.round)"
         }
 

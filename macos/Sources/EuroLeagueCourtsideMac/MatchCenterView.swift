@@ -26,6 +26,15 @@ struct MatchCenterView: View {
             }
             return true
         }
+        .sorted { lhs, rhs in
+            let lPri = lhs.status == .live ? 0 : 1
+            let rPri = rhs.status == .live ? 0 : 1
+            if lPri != rPri { return lPri < rPri }
+            if lhs.tipOffEpochMillis != rhs.tipOffEpochMillis {
+                return lhs.tipOffEpochMillis < rhs.tipOffEpochMillis
+            }
+            return lhs.gameCode < rhs.gameCode
+        }
     }
 
     private var selectedGame: EuroLeagueGame? {
@@ -198,30 +207,61 @@ struct MatchCenterView: View {
     private func matchScoreCard(_ game: EuroLeagueGame) -> some View {
         let isSelected = selectedGame?.id == game.id
         let activeReminders = vm.perGameReminders[game.id] ?? []
+        let formattedTipOff = CourtsideLiveEngine.formatTipOffDateTime(
+            game.tipOffEpochMillis,
+            language: vm.language,
+            includeTime: game.status != .final_
+        )
 
         return VStack(alignment: .leading, spacing: 8) {
-            HStack {
+            HStack(spacing: 6) {
                 if game.isCloseGameFourthQuarter {
                     Text(vm.strings.crunchTimeBadge)
                         .font(.system(size: 9, weight: .black))
+                        .singleLinePill()
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
                         .background(palette.neonMissedRed, in: Capsule())
                 } else {
-                    let badge: String = {
+                    let statusBadge: String = {
                         switch game.status {
                         case .live: return "🔴 Q\(game.currentQuarter) \(game.remainingClock)"
-                        case .final_: return vm.strings.statusFinal
+                        case .final_: return game.quarters.otHome != nil ? "\(vm.strings.statusFinal) (OT)" : vm.strings.statusFinal
                         case .upcoming: return vm.strings.statusUpcoming
                         }
                     }()
-                    Text(badge)
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(game.status == .live ? palette.neonMissedRed : palette.mutedText)
+                    Text(statusBadge)
+                        .font(.system(size: 9.5, weight: .black))
+                        .singleLinePill()
+                        .foregroundStyle(
+                            game.status == .live ? .white : (game.status == .final_ ? palette.neonMadeGreen : palette.secondaryText)
+                        )
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(
+                            game.status == .live
+                                ? palette.neonMissedRed
+                                : (game.status == .final_ ? palette.neonMadeGreen.opacity(0.14) : palette.pillSurface),
+                            in: Capsule()
+                        )
                 }
 
-                Spacer()
+                if game.status != .live && game.tipOffEpochMillis > 0 {
+                    HStack(spacing: 3) {
+                        if game.status == .upcoming {
+                            Image(systemName: "calendar")
+                                .font(.system(size: 9, weight: .bold))
+                        }
+                        Text(formattedTipOff)
+                            .font(.system(size: 10.5, weight: game.status == .upcoming ? .bold : .semibold, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                    }
+                    .foregroundStyle(game.status == .upcoming ? palette.euroLeagueOrange : palette.mutedText)
+                }
+
+                Spacer(minLength: 4)
 
                 Button {
                     vm.reminderSheetGame = game
@@ -233,12 +273,14 @@ struct MatchCenterView: View {
                         }
                     }
                     .font(.system(size: 10, weight: .bold))
+                    .singleLinePill()
                     .foregroundStyle(activeReminders.isEmpty ? palette.mutedText : palette.euroLeagueOrange)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 3)
                     .background(palette.pillSurface, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .fixedSize(horizontal: true, vertical: false)
             }
 
             HStack {
@@ -250,7 +292,7 @@ struct MatchCenterView: View {
                 Spacer()
                 Text(game.status == .upcoming ? "–" : "\(game.homeScore)")
                     .font(.system(size: 14, weight: .black, design: .rounded))
-                    .foregroundStyle(palette.primaryText)
+                    .foregroundStyle(game.status == .upcoming ? palette.mutedText : palette.primaryText)
             }
 
             HStack {
@@ -262,7 +304,7 @@ struct MatchCenterView: View {
                 Spacer()
                 Text(game.status == .upcoming ? "–" : "\(game.awayScore)")
                     .font(.system(size: 14, weight: .black, design: .rounded))
-                    .foregroundStyle(palette.primaryText)
+                    .foregroundStyle(game.status == .upcoming ? palette.mutedText : palette.primaryText)
             }
         }
         .padding(12)
@@ -280,14 +322,19 @@ struct MatchCenterView: View {
 
     private func gamecastHeaderCard(_ game: EuroLeagueGame) -> some View {
         let q = game.quarters
+        let formattedFullDate = CourtsideLiveEngine.formatTipOffDateTime(
+            game.tipOffEpochMillis,
+            language: vm.language,
+            includeTime: true
+        )
         return VStack(spacing: 12) {
-            HStack {
+            HStack(spacing: 12) {
                 HStack(spacing: 10) {
-                    ClubCrestView(team: game.homeTeam, size: 46)
+                    ClubCrestView(team: game.homeTeam, size: 44)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(game.homeTeam.name)
-                            .font(.system(size: 15, weight: .black, design: .rounded))
-                            .lineLimit(2)
+                            .font(.system(size: 14.5, weight: .black, design: .rounded))
+                            .lineLimit(1)
                             .minimumScaleFactor(0.75)
                             .foregroundStyle(palette.primaryText)
                         Text("\(game.homeTeam.wins)W–\(game.homeTeam.losses)L")
@@ -298,28 +345,44 @@ struct MatchCenterView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-                VStack(spacing: 3) {
+                VStack(spacing: 4) {
                     Text(game.status == .upcoming ? "VS" : "\(game.homeScore) : \(game.awayScore)")
-                        .font(.system(size: 28, weight: .black, design: .rounded))
+                        .font(.system(size: 26, weight: .black, design: .rounded))
                         .singleLinePill()
                         .foregroundStyle(palette.primaryText)
-                    Text(
-                        game.status == .live
-                            ? "🔴 Q\(game.currentQuarter) • \(game.remainingClock)"
-                            : "\(vm.strings.roundPrefix) \(game.round) • \(game.venueName)"
-                    )
-                    .font(.system(size: 11, weight: .bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .foregroundStyle(game.status == .live ? palette.neonMissedRed : palette.secondaryText)
+
+                    if game.status == .upcoming && game.tipOffEpochMillis > 0 {
+                        HStack(spacing: 4) {
+                            Image(systemName: "calendar.badge.clock")
+                                .font(.system(size: 10, weight: .bold))
+                            Text(formattedFullDate)
+                                .font(.system(size: 11, weight: .black, design: .rounded))
+                                .singleLinePill()
+                        }
+                        .foregroundStyle(palette.euroLeagueOrange)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3)
+                        .background(palette.euroLeagueOrange.opacity(0.14), in: Capsule())
+                    } else if game.status == .live {
+                        Text("🔴 Q\(game.currentQuarter) • \(game.remainingClock)")
+                            .font(.system(size: 11, weight: .bold))
+                            .singleLinePill()
+                            .foregroundStyle(palette.neonMissedRed)
+                    } else if game.tipOffEpochMillis > 0 {
+                        Text(CourtsideLiveEngine.formatTipOffDateTime(game.tipOffEpochMillis, language: vm.language, includeTime: false))
+                            .font(.system(size: 11, weight: .bold))
+                            .singleLinePill()
+                            .foregroundStyle(palette.secondaryText)
+                    }
                 }
+                .fixedSize(horizontal: true, vertical: false)
 
                 HStack(spacing: 10) {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(game.awayTeam.name)
-                            .font(.system(size: 15, weight: .black, design: .rounded))
+                            .font(.system(size: 14.5, weight: .black, design: .rounded))
                             .multilineTextAlignment(.trailing)
-                            .lineLimit(2)
+                            .lineLimit(1)
                             .minimumScaleFactor(0.75)
                             .foregroundStyle(palette.primaryText)
                         Text("\(game.awayTeam.wins)W–\(game.awayTeam.losses)L")
@@ -327,13 +390,18 @@ struct MatchCenterView: View {
                             .singleLinePill()
                             .foregroundStyle(palette.mutedText)
                     }
-                    ClubCrestView(team: game.awayTeam, size: 46)
+                    ClubCrestView(team: game.awayTeam, size: 44)
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
 
             if game.status != .upcoming {
                 HStack(spacing: 14) {
+                    Text("\(vm.strings.roundPrefix) \(game.round) • \(game.venueName)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                        .foregroundStyle(palette.mutedText)
+                    Spacer(minLength: 8)
                     Text("Q1 \(q.q1Home):\(q.q1Away)")
                     Text("Q2 \(q.q2Home):\(q.q2Away)")
                     Text("Q3 \(q.q3Home):\(q.q3Away)")
@@ -345,6 +413,27 @@ struct MatchCenterView: View {
                 }
                 .font(.system(size: 11, weight: .heavy, design: .monospaced))
                 .foregroundStyle(palette.secondaryText)
+            } else {
+                HStack(spacing: 10) {
+                    Text("\(vm.strings.roundPrefix) \(game.round) • \(game.venueName)")
+                        .font(.system(size: 11, weight: .semibold))
+                        .lineLimit(1)
+                        .foregroundStyle(palette.secondaryText)
+                    Spacer(minLength: 8)
+                    Button {
+                        vm.exportSingleGameToAppleCalendar(game)
+                    } label: {
+                        Label(vm.strings.exportAppleCalendarButton, systemImage: "calendar.badge.plus")
+                            .font(.system(size: 11, weight: .bold))
+                            .singleLinePill()
+                            .foregroundStyle(palette.primaryText)
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 5)
+                            .background(palette.pillSurface, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .fixedSize(horizontal: true, vertical: false)
+                }
             }
         }
         .padding(16)

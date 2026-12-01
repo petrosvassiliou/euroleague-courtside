@@ -117,7 +117,8 @@ final class CourtsideViewModel: ObservableObject {
         CourtsideLiveEngine.formatMenuBarLabel(
             games: games,
             primaryTeam: primaryTeam,
-            perGameReminders: perGameReminders
+            perGameReminders: perGameReminders,
+            language: language
         )
     }
 
@@ -326,6 +327,8 @@ final class CourtsideViewModel: ObservableObject {
             var merged = self.games.map { base -> EuroLeagueGame in
                 guard let cg = cachedById[base.id] else { return base }
                 var copy = cg
+                if copy.tipOffEpochMillis <= 0 { copy.tipOffEpochMillis = base.tipOffEpochMillis }
+                if copy.venueName.isEmpty { copy.venueName = base.venueName }
                 if copy.boxscoreHome.isEmpty { copy.boxscoreHome = base.boxscoreHome }
                 if copy.boxscoreAway.isEmpty { copy.boxscoreAway = base.boxscoreAway }
                 if copy.shots.isEmpty { copy.shots = base.shots }
@@ -339,8 +342,13 @@ final class CourtsideViewModel: ObservableObject {
                 teams: cached.teams.isEmpty ? self.teams : cached.teams,
                 games: merged
             )
-            self.activeRound = cached.activeRound
-            self.syncStatusText = "OFFLINE CACHE v2 • Round \(cached.activeRound)"
+            let resolvedRound = CourtsideLiveEngine.resolveCurrentMatchweekRound(
+                games: merged,
+                fallbackRound: max(self.activeRound, cached.activeRound)
+            )
+            self.activeRound = resolvedRound
+            self.selectedRound = resolvedRound
+            self.syncStatusText = "OFFLINE CACHE v2 • Round \(resolvedRound)"
         }
 
         ensureSelectedGameInRound()
@@ -402,6 +410,7 @@ final class CourtsideViewModel: ObservableObject {
         isSyncing = true
         defer { isSyncing = false }
 
+        await syncSeasonScheduleFromV2Api()
         await refreshActiveMatchdayHeaders()
         if let selId = selectedGameId, let selGame = games.first(where: { $0.id == selId }) {
             await refreshSelectedGameFullGamecast(selGame)
@@ -415,6 +424,25 @@ final class CourtsideViewModel: ObservableObject {
 
         if !silent {
             showToast("⚡ \(strings.liveSyncButton) • \(stamp)")
+        }
+    }
+
+    func syncSeasonScheduleFromV2Api() async {
+        let cacheBuster = Int(Date().timeIntervalSince1970) / 60
+        let urlStr = "https://api-live.euroleague.net/v2/competitions/E/seasons/\(seasonCode)/games?_t=\(cacheBuster)"
+        guard let raw = await Self.fetchNoCacheData(urlString: urlStr), !raw.isEmpty else { return }
+        let previousActive = activeRound
+        let updatedGames = CourtsideLiveEngine.applyV2ScheduleJson(rawData: raw, to: games)
+        games = updatedGames
+        teams = CourtsideAnalytics.recomputeAndSortStandings(teams: teams, games: updatedGames)
+        let resolvedRound = CourtsideLiveEngine.resolveCurrentMatchweekRound(
+            games: updatedGames,
+            fallbackRound: activeRound
+        )
+        activeRound = resolvedRound
+        if selectedRound == previousActive && previousActive != resolvedRound {
+            selectedRound = resolvedRound
+            ensureSelectedGameInRound()
         }
     }
 

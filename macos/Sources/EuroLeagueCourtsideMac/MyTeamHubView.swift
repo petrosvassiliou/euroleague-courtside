@@ -219,8 +219,9 @@ struct MyTeamHubView: View {
 
                 VStack(spacing: 4) {
                     if game.status == .upcoming {
-                        Text(Self.formatTipOffDate(game.tipOffEpochMillis))
+                        Text(CourtsideLiveEngine.formatTipOffDateTime(game.tipOffEpochMillis, language: vm.language))
                             .font(.system(size: 18, weight: .black, design: .rounded))
+                            .singleLinePill()
                             .foregroundStyle(palette.primaryText)
                     } else {
                         Text("\(game.homeScore) : \(game.awayScore)")
@@ -374,13 +375,5 @@ struct MyTeamHubView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 7)
         .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-    }
-
-    private static func formatTipOffDate(_ epochMs: Int64) -> String {
-        guard epochMs > 0 else { return "TBA" }
-        let date = Date(timeIntervalSince1970: TimeInterval(epochMs) / 1000.0)
-        let f = DateFormatter()
-        f.dateFormat = "EEE dd MMM • HH:mm"
-        return f.string(from: date)
     }
 }

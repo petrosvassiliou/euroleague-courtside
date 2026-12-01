@@ -116,11 +116,24 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(headerItem)
         menu.addItem(.separator())
 
-        let roundGames = vm.games.filter { $0.status == .live || $0.round == vm.activeRound }.prefix(8)
+        let roundGames = vm.games
+            .filter { $0.status == .live || $0.round == vm.activeRound }
+            .sorted { ($0.status == .live ? 0 : 1, $0.tipOffEpochMillis) < ($1.status == .live ? 0 : 1, $1.tipOffEpochMillis) }
+            .prefix(8)
         for (idx, g) in roundGames.enumerated() {
-            let badge = g.status == .live ? "🔴 Q\(g.currentQuarter) \(g.remainingClock)" : (g.status == .final_ ? "FT" : "UP")
+            let menuLine: String = {
+                switch g.status {
+                case .live:
+                    return "🔴 Q\(g.currentQuarter) \(g.remainingClock)  \(g.homeTeam.code) \(g.homeScore):\(g.awayScore) \(g.awayTeam.code)"
+                case .final_:
+                    return "FT  \(g.homeTeam.code) \(g.homeScore):\(g.awayScore) \(g.awayTeam.code)"
+                case .upcoming:
+                    let dt = CourtsideLiveEngine.formatTipOffDateTime(g.tipOffEpochMillis, language: vm.language)
+                    return "📅 \(dt)  \(g.homeTeam.code) vs \(g.awayTeam.code)"
+                }
+            }()
             let mItem = NSMenuItem(
-                title: "\(badge)  \(g.homeTeam.code) \(g.homeScore):\(g.awayScore) \(g.awayTeam.code)",
+                title: menuLine,
                 action: #selector(openGameFromMenu(_:)),
                 keyEquivalent: ""
             )
@@ -229,6 +242,26 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
                         try? png.write(to: URL(fileURLWithPath: outPath), options: .atomic)
                     }
                 }
+            }
+
+            if let idx = CommandLine.arguments.firstIndex(of: "--capture-match-center-el"),
+               idx + 1 < CommandLine.arguments.count {
+                let outPath = CommandLine.arguments[idx + 1]
+                let savedLang = vm.language
+                vm.selectLanguage(.el)
+                vm.selectedTab = .matchCenter
+                vm.selectedRound = vm.activeRound
+                vm.ensureSelectedGameInRound()
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                let mainWin = NSApplication.shared.windows.first(where: { $0.frame.width >= 950 && $0.isVisible })
+                if let view = mainWin?.contentView,
+                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    if let png = rep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: outPath), options: .atomic)
+                    }
+                }
+                vm.selectLanguage(savedLang)
             }
 
             vm.selectedTab = .myTeam
@@ -380,9 +413,11 @@ struct MacRootShellView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(vm.primaryTeam.code)
                         .font(.system(size: 12, weight: .black, design: .rounded))
+                        .singleLinePill()
                         .foregroundStyle(palette.primaryText)
                     Text("\(vm.primaryTeam.wins)W–\(vm.primaryTeam.losses)L")
                         .font(.system(size: 10, weight: .semibold))
+                        .singleLinePill()
                         .foregroundStyle(palette.mutedText)
                 }
                 Spacer()

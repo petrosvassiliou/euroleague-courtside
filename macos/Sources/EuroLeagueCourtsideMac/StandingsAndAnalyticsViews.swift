@@ -212,9 +212,22 @@ struct StandingsMacView: View {
                         .foregroundStyle(palette.primaryText)
                     ClubCrestView(team: g.awayTeam, size: 20)
                     Spacer()
-                    Text(g.status == .final_ ? "\(g.homeScore):\(g.awayScore)" : vm.strings.statusUpcoming)
-                        .font(.system(size: 12, weight: .black, design: .monospaced))
-                        .foregroundStyle(palette.secondaryText)
+                    if g.status == .final_ {
+                        Text("\(g.homeScore):\(g.awayScore)")
+                            .font(.system(size: 12, weight: .black, design: .monospaced))
+                            .singleLinePill()
+                            .foregroundStyle(palette.secondaryText)
+                    } else if g.status == .live {
+                        Text("🔴 \(g.homeScore):\(g.awayScore)")
+                            .font(.system(size: 12, weight: .black, design: .monospaced))
+                            .singleLinePill()
+                            .foregroundStyle(palette.neonMissedRed)
+                    } else {
+                        Text(CourtsideLiveEngine.formatTipOffDateTime(g.tipOffEpochMillis, language: vm.language))
+                            .font(.system(size: 11, weight: .bold, design: .rounded))
+                            .singleLinePill()
+                            .foregroundStyle(palette.euroLeagueOrange)
+                    }
                 }
                 .padding(10)
                 .liquidGlassCard(cornerRadius: 12, interactive: true)

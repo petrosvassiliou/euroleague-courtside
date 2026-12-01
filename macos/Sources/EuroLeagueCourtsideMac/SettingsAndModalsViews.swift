@@ -411,6 +411,15 @@ struct GameRemindersSheet: View {
                 .buttonStyle(.plain)
             }
 
+            if game.tipOffEpochMillis > 0 {
+                HStack(spacing: 5) {
+                    Image(systemName: "calendar.badge.clock")
+                    Text("\(CourtsideLiveEngine.formatTipOffDateTime(game.tipOffEpochMillis, language: vm.language)) • \(game.venueName)")
+                }
+                .font(.system(size: 11.5, weight: .bold, design: .rounded))
+                .foregroundStyle(palette.euroLeagueOrange)
+            }
+
             Text(vm.strings.gameRemindersSubtitle)
                 .font(.system(size: 12))
                 .foregroundStyle(palette.secondaryText)

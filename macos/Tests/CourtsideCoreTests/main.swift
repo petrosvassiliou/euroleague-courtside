@@ -153,6 +153,62 @@ struct CourtsideMacTestsRunner {
         check(updEval.status == .updateAvailable && updEval.latestVersionName == "2.0.0-beta.6", "Beta build must always detect newer beta")
         check(updEval.macDownloadUrl.hasSuffix(".dmg") && updEval.macZipUrl.hasSuffix(".zip"), "Updater must resolve both .dmg and .zip URLs")
 
-        print("✅ All 8 EuroLeague Courtside 2.0 macOS test suites PASSED (\(decoded.teams.count) clubs, \(decoded.players.count) players, \(decoded.games.count) games verified)!")
+        // 9. Localized Upcoming Game Date/Time Formatting (6 Languages + Today/Tomorrow) & V2 Schedule Sync
+        let sampleTipOffMs = CourtsideLiveEngine.parseIsoEpochMillis("2026-12-03T17:45:00Z")
+        check(sampleTipOffMs == 1_796_319_900_000, "ISO-8601 UTC timestamp parsing failed: \(sampleTipOffMs)")
+        let athensTz = TimeZone(identifier: "Europe/Athens") ?? .current
+        let dec1NowMs = CourtsideLiveEngine.parseIsoEpochMillis("2026-12-01T16:00:00Z")
+        for lang in AppLanguage.allCases {
+            let formatted = CourtsideLiveEngine.formatTipOffDateTime(
+                sampleTipOffMs,
+                language: lang,
+                includeTime: true,
+                timeZone: athensTz,
+                nowMillis: dec1NowMs
+            )
+            check(formatted.contains("19:45") && formatted.contains("•"), "Localized tip-off missing Athens 19:45 time for \(lang): \(formatted)")
+        }
+        let todayGreek = CourtsideLiveEngine.formatTipOffDateTime(
+            sampleTipOffMs,
+            language: .el,
+            includeTime: true,
+            timeZone: athensTz,
+            nowMillis: sampleTipOffMs - 3_600_000
+        )
+        check(todayGreek == "Σήμερα • 19:45", "Expected 'Σήμερα • 19:45', got \(todayGreek)")
+        let tomorrowGreek = CourtsideLiveEngine.formatTipOffDateTime(
+            sampleTipOffMs,
+            language: .el,
+            includeTime: true,
+            timeZone: athensTz,
+            nowMillis: sampleTipOffMs - 86_400_000
+        )
+        check(tomorrowGreek == "Αύριο • 19:45", "Expected 'Αύριο • 19:45', got \(tomorrowGreek)")
+
+        let resolvedMatchweek = CourtsideLiveEngine.resolveCurrentMatchweekRound(
+            games: decoded.games,
+            fallbackRound: 14,
+            nowMillis: dec1NowMs
+        )
+        check(resolvedMatchweek >= 15, "Expected active matchweek >= 15 after Round 14 completion, got \(resolvedMatchweek)")
+
+        let sampleV2Json = """
+        {
+          "data": [
+            {
+              "gameCode": 144,
+              "round": 15,
+              "played": false,
+              "utcDate": "2026-12-03T18:00:00Z",
+              "venue": { "name": "ULKER SPORTS AND EVENT HALL" }
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let syncedSchedule = CourtsideLiveEngine.applyV2ScheduleJson(rawData: sampleV2Json, to: decoded.games)
+        let r15Game = syncedSchedule.first { $0.gameCode == 144 }
+        check(r15Game?.tipOffEpochMillis == 1_796_320_800_000, "V2 schedule sync must update tipOffEpochMillis")
+
+        print("✅ All 9 EuroLeague Courtside 2.0 macOS test suites PASSED (\(decoded.teams.count) clubs, \(decoded.players.count) players, \(decoded.games.count) games verified)!")
     }
 }
