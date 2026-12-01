@@ -21,14 +21,23 @@ struct CourtsideTimelineProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<CourtsideWidgetEntry>) -> Void) {
         let base = Self.loadBestLocalSnapshot()
-        let urlStr = "https://api-live.euroleague.net/v2/competitions/E/seasons/\(base.seasonCode)/games"
-        guard let url = URL(string: urlStr) else {
-            let next = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
-            completion(Timeline(entries: [CourtsideWidgetEntry(date: Date(), snapshot: base)], policy: .after(next)))
+        let defaultNext = Calendar.current.date(byAdding: .minute, value: 15, to: Date()) ?? Date().addingTimeInterval(900)
+
+        // Return immediately when Notification Center / Widget Gallery requests a preview
+        // or when the main app wrote a fresh shared snapshot within the last 5 minutes.
+        let ageMs = Int64(Date().timeIntervalSince1970 * 1000) - base.updatedAtEpochMs
+        if context.isPreview || (ageMs >= 0 && ageMs < 300_000) {
+            completion(Timeline(entries: [CourtsideWidgetEntry(date: Date(), snapshot: base)], policy: .after(defaultNext)))
             return
         }
 
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8.0)
+        let urlStr = "https://api-live.euroleague.net/v2/competitions/E/seasons/\(base.seasonCode)/games?roundNumber=\(base.activeRound)"
+        guard let url = URL(string: urlStr) else {
+            completion(Timeline(entries: [CourtsideWidgetEntry(date: Date(), snapshot: base)], policy: .after(defaultNext)))
+            return
+        }
+
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 5.0)
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("EuroLeagueCourtsideWidget/2.0 (macOS WidgetKit)", forHTTPHeaderField: "User-Agent")
 
@@ -92,7 +101,8 @@ struct CourtsideTimelineProvider: TimelineProvider {
     private static func decodeBundledFallback() -> (seasonCode: String, activeRound: Int, teams: [EuroLeagueTeam], players: [PlayerProfile], games: [EuroLeagueGame])? {
         let candidates: [URL?] = [
             Bundle.main.url(forResource: "euroleague_live_snapshot", withExtension: "json"),
-            Bundle.main.resourceURL?.appendingPathComponent("euroleague_live_snapshot.json")
+            Bundle.main.resourceURL?.appendingPathComponent("euroleague_live_snapshot.json"),
+            Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/euroleague_live_snapshot.json")
         ]
         for url in candidates.compactMap({ $0 }) {
             if let data = try? Data(contentsOf: url),
@@ -104,6 +114,16 @@ struct CourtsideTimelineProvider: TimelineProvider {
     }
 }
 
+private func widgetGameDeepLink(_ game: EuroLeagueGame?) -> URL {
+    if let g = game {
+        let encodedId = g.id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? g.id
+        if let url = URL(string: "courtside://game/\(encodedId)?round=\(g.round)") {
+            return url
+        }
+    }
+    return URL(string: "courtside://myteam")!
+}
+
 // MARK: - Widget Club Crest Helper
 
 private struct WidgetCrestView: View {
@@ -113,8 +133,9 @@ private struct WidgetCrestView: View {
     var body: some View {
         Group {
             let resName = team.localLogoResName.isEmpty ? "club_logo_\(team.id.lowercased())" : team.localLogoResName
-            if let url = Bundle.main.url(forResource: resName, withExtension: "png"),
-               let img = NSImage(contentsOf: url) {
+            let url = Bundle.main.url(forResource: resName, withExtension: "png")
+                ?? Bundle.main.bundleURL.appendingPathComponent("Contents/Resources/\(resName).png")
+            if let img = Self.loadDownsampledCrest(from: url, targetPt: size) {
                 Image(nsImage: img)
                     .resizable()
                     .interpolation(.high)
@@ -129,6 +150,21 @@ private struct WidgetCrestView: View {
             }
         }
         .frame(width: size, height: size)
+    }
+
+    private static func loadDownsampledCrest(from url: URL, targetPt: CGFloat) -> NSImage? {
+        guard let src = NSImage(contentsOf: url) else { return nil }
+        let maxPx = max(32, Int(ceil(targetPt * 2.0)))
+        if Int(src.size.width) <= maxPx && Int(src.size.height) <= maxPx {
+            return src
+        }
+        let targetSize = NSSize(width: targetPt, height: targetPt)
+        let small = NSImage(size: targetSize)
+        small.lockFocus()
+        NSGraphicsContext.current?.imageInterpolation = .high
+        src.draw(in: NSRect(origin: .zero, size: targetSize), from: .zero, operation: .copy, fraction: 1.0)
+        small.unlockFocus()
+        return small
     }
 }
 
@@ -157,8 +193,7 @@ private struct CourtsideMatchdayWidgetView: View {
 
     private var smallSpotlightBody: some View {
         let game = entry.snapshot.spotlightGame ?? entry.snapshot.roundGames.first
-        let deepUrl = game.flatMap { URL(string: "courtside://game/\($0.id)?round=\($0.round)") }
-            ?? URL(string: "courtside://myteam")!
+        let deepUrl = widgetGameDeepLink(game)
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
@@ -237,7 +272,7 @@ private struct CourtsideMatchdayWidgetView: View {
                     .foregroundStyle(orange)
 
                 ForEach(Array(entry.snapshot.roundGames.prefix(4))) { g in
-                    Link(destination: URL(string: "courtside://game/\(g.id)?round=\(g.round)")!) {
+                    Link(destination: widgetGameDeepLink(g)) {
                         compactGameRow(g)
                     }
                 }
@@ -261,7 +296,7 @@ private struct CourtsideMatchdayWidgetView: View {
 
             VStack(spacing: 5) {
                 ForEach(Array(entry.snapshot.roundGames.prefix(5))) { g in
-                    Link(destination: URL(string: "courtside://game/\(g.id)?round=\(g.round)")!) {
+                    Link(destination: widgetGameDeepLink(g)) {
                         HStack(spacing: 8) {
                             WidgetCrestView(team: g.homeTeam, size: 18)
                             Text(g.homeTeam.code)

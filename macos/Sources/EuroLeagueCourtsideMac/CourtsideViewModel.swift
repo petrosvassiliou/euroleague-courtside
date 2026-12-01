@@ -170,6 +170,8 @@ final class CourtsideViewModel: ObservableObject {
         guard !didStartBackgroundServices else { return }
         didStartBackgroundServices = true
         applySystemWindowAppearance()
+        publishWidgetSnapshot()
+        registerMacOSWidgetExtension()
         requestNotificationAuthorizationIfAvailable()
         startAdaptiveLiveTicker()
         Task { await checkForUpdates(manual: false) }
@@ -220,25 +222,70 @@ final class CourtsideViewModel: ObservableObject {
         return path.hasPrefix("/Applications/") || path.contains("/Applications/")
     }
 
+    func registerMacOSWidgetExtension() {
+        let bundleURL = Bundle.main.bundleURL.standardizedFileURL
+        guard bundleURL.pathExtension == "app" else { return }
+        let appPath = bundleURL.path
+        let appexPath = bundleURL.appendingPathComponent("Contents/PlugIns/EuroLeagueCourtsideWidget.appex").path
+        guard FileManager.default.fileExists(atPath: appexPath) else { return }
+
+        Task.detached(priority: .utility) {
+            func runTool(_ executable: String, _ args: [String]) {
+                let proc = Process()
+                proc.executableURL = URL(fileURLWithPath: executable)
+                proc.arguments = args
+                proc.standardOutput = Pipe()
+                proc.standardError = Pipe()
+                try? proc.run()
+                proc.waitUntilExit()
+            }
+            runTool(
+                "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister",
+                ["-f", "-R", "-trusted", appPath]
+            )
+            runTool("/usr/bin/pluginkit", ["-a", appexPath])
+            runTool("/usr/bin/pluginkit", ["-e", "use", "-i", "com.euroleague.courtside.macos.widget"])
+            await MainActor.run {
+                if Bundle.main.bundleIdentifier != nil {
+                    WidgetCenter.shared.reloadAllTimelines()
+                }
+            }
+        }
+    }
+
     func reloadNativeMacWidgets() {
         publishWidgetSnapshot()
+        registerMacOSWidgetExtension()
         if Bundle.main.bundleIdentifier != nil {
             WidgetCenter.shared.reloadAllTimelines()
         }
-        showToast("✓ Refreshed macOS Desktop & Notification Center Widgets")
+        showToast("✓ Registered & refreshed macOS Widgets (Right-click Desktop → Edit Widgets…)")
     }
 
     func moveBundleToApplicationsAndRelaunch() {
-        let src = Bundle.main.bundleURL
+        let src = Bundle.main.bundleURL.standardizedFileURL
         guard src.pathExtension == "app" else { return }
         let dst = URL(fileURLWithPath: "/Applications/EuroLeague Courtside.app")
         let pid = ProcessInfo.processInfo.processIdentifier
+        let lsreg = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
         let script = """
         while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
-        rm -rf "\(dst.path)"
-        cp -R "\(src.path)" "\(dst.path)"
+        rm -rf "\(dst.path)/EuroLeague Courtside.app" 2>/dev/null || true
+        if rm -rf "\(dst.path)" 2>/dev/null && /usr/bin/ditto "\(src.path)" "\(dst.path)" 2>/dev/null; then
+            :
+        elif rm -rf "\(dst.path)/Contents" 2>/dev/null && /usr/bin/ditto "\(src.path)" "\(dst.path)" 2>/dev/null; then
+            :
+        else
+            open -R "\(src.path)"
+            exit 1
+        fi
         xattr -dr com.apple.quarantine "\(dst.path)" 2>/dev/null || true
-        /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "\(dst.path)" 2>/dev/null || true
+        if [ "\(src.path)" != "\(dst.path)" ]; then
+            "\(lsreg)" -u "\(src.path)" 2>/dev/null || true
+        fi
+        "\(lsreg)" -f -R -trusted "\(dst.path)" 2>/dev/null || true
+        /usr/bin/pluginkit -a "\(dst.path)/Contents/PlugIns/EuroLeagueCourtsideWidget.appex" 2>/dev/null || true
+        /usr/bin/pluginkit -e use -i com.euroleague.courtside.macos.widget 2>/dev/null || true
         open "\(dst.path)"
         """
         let proc = Process()
@@ -770,15 +817,33 @@ final class CourtsideViewModel: ObservableObject {
                 return
             }
 
-            // Spawn detached shell helper that waits for current PID to exit, swaps .app, and relaunches
+            // Prefer installing into /Applications so macOS WidgetKit & Notification Center discover the .appex
             let pid = ProcessInfo.processInfo.processIdentifier
-            let targetPath = bundleUrl.path
+            let currentBundlePath = bundleUrl.standardizedFileURL.path
+            let applicationsAppPath = "/Applications/EuroLeague Courtside.app"
+            let targetPath: String = FileManager.default.isWritableFile(atPath: "/Applications")
+                ? applicationsAppPath
+                : currentBundlePath
             let sourcePath = extractedApp.path
+            let lsreg = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
             let script = """
             while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
-            rm -rf "\(targetPath)"
-            mv "\(sourcePath)" "\(targetPath)"
+            rm -rf "\(targetPath)/EuroLeague Courtside.app" 2>/dev/null || true
+            if rm -rf "\(targetPath)" 2>/dev/null && /usr/bin/ditto "\(sourcePath)" "\(targetPath)" 2>/dev/null; then
+                :
+            elif rm -rf "\(targetPath)/Contents" 2>/dev/null && /usr/bin/ditto "\(sourcePath)" "\(targetPath)" 2>/dev/null; then
+                :
+            else
+                open -R "\(sourcePath)"
+                exit 1
+            fi
             xattr -dr com.apple.quarantine "\(targetPath)" 2>/dev/null || true
+            if [ "\(currentBundlePath)" != "\(targetPath)" ]; then
+                "\(lsreg)" -u "\(currentBundlePath)" 2>/dev/null || true
+            fi
+            "\(lsreg)" -f -R -trusted "\(targetPath)" 2>/dev/null || true
+            /usr/bin/pluginkit -a "\(targetPath)/Contents/PlugIns/EuroLeagueCourtsideWidget.appex" 2>/dev/null || true
+            /usr/bin/pluginkit -e use -i com.euroleague.courtside.macos.widget 2>/dev/null || true
             open "\(targetPath)"
             rm -rf "\(stageDir.path)"
             """

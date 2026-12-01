@@ -16,9 +16,17 @@ echo "🏀 Building ${APP_NAME} v${VERSION_NAME} (Build ${BUILD_NUMBER}) for mac
 # 1. Run Core & Feature Parity Test Suite
 (cd "${ROOT_DIR}" && swift run --package-path macos CourtsideMacTests)
 
-# 2. Build Release Native Binaries (Main App + WidgetKit Extension)
-swift build -c release --package-path "${ROOT_DIR}/macos" --product EuroLeagueCourtsideMac
-swift build -c release --package-path "${ROOT_DIR}/macos" --product EuroLeagueCourtsideWidget
+# 2. Build Release Native Binaries (Main App + WidgetKit Extension) with Active macOS SDK Version
+SDK_VER="$(xcrun --show-sdk-version 2>/dev/null || echo "26.0")"
+SDK_BUILD="$(xcrun --show-sdk-build-version 2>/dev/null || echo "26A400")"
+OS_BUILD="$(sw_vers -buildVersion 2>/dev/null || echo "26B131")"
+
+swift build -c release --package-path "${ROOT_DIR}/macos" \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "${SDK_VER}" \
+    --product EuroLeagueCourtsideMac
+swift build -c release --package-path "${ROOT_DIR}/macos" \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "${SDK_VER}" \
+    --product EuroLeagueCourtsideWidget
 BIN_DIR="$(swift build -c release --package-path "${ROOT_DIR}/macos" --show-bin-path)"
 BIN_PATH="${BIN_DIR}/EuroLeagueCourtsideMac"
 WIDGET_BIN_PATH="${BIN_DIR}/EuroLeagueCourtsideWidget"
@@ -38,11 +46,12 @@ chmod +x "${MACOS_BIN_DIR}/EuroLeagueCourtsideMac"
 cp "${WIDGET_BIN_PATH}" "${WIDGET_MACOS_DIR}/EuroLeagueCourtsideWidget"
 chmod +x "${WIDGET_MACOS_DIR}/EuroLeagueCourtsideWidget"
 
-# 4. Bundle Offline Live Snapshot & All 20 Official Club Crests (Main App + WidgetKit Extension)
+# 4. Bundle Offline Live Snapshot & All 20 Official Club Crests (Main App + Downsampled 96px WidgetKit Assets)
 cp "${ROOT_DIR}/app/src/main/assets/euroleague_live_snapshot.json" "${RESOURCES_DIR}/euroleague_live_snapshot.json"
 cp "${ROOT_DIR}/app/src/main/res/drawable-nodpi/club_logo_"*.png "${RESOURCES_DIR}/"
 cp "${ROOT_DIR}/app/src/main/assets/euroleague_live_snapshot.json" "${WIDGET_RESOURCES_DIR}/euroleague_live_snapshot.json"
 cp "${ROOT_DIR}/app/src/main/res/drawable-nodpi/club_logo_"*.png "${WIDGET_RESOURCES_DIR}/"
+sips -Z 96 "${WIDGET_RESOURCES_DIR}/club_logo_"*.png >/dev/null 2>&1 || true
 
 # 5. Generate Liquid Glass macOS AppIcon.icns via CoreGraphics + iconutil
 ICONSET_DIR="${ROOT_DIR}/macos/dist/AppIcon.iconset"
@@ -134,6 +143,7 @@ cp "${ICONSET_DIR}/icon_1024x1024.png" "${ICONSET_DIR}/icon_512x512@2x.png"
 rm -f "${ICONSET_DIR}/icon_64x64.png" "${ICONSET_DIR}/icon_1024x1024.png"
 
 iconutil -c icns "${ICONSET_DIR}" -o "${RESOURCES_DIR}/AppIcon.icns"
+cp "${RESOURCES_DIR}/AppIcon.icns" "${WIDGET_RESOURCES_DIR}/AppIcon.icns"
 rm -rf "${ICONSET_DIR}"
 
 # 6. Write Info.plist
@@ -142,6 +152,8 @@ cat > "${CONTENTS_DIR}/Info.plist" << PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>BuildMachineOSBuild</key>
+    <string>${OS_BUILD}</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
@@ -160,8 +172,24 @@ cat > "${CONTENTS_DIR}/Info.plist" << PLIST
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
     <string>${VERSION_NAME}</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>MacOSX</string>
+    </array>
     <key>CFBundleVersion</key>
     <string>${BUILD_NUMBER}</string>
+    <key>DTPlatformBuild</key>
+    <string>${SDK_BUILD}</string>
+    <key>DTPlatformName</key>
+    <string>macosx</string>
+    <key>DTPlatformVersion</key>
+    <string>${SDK_VER}</string>
+    <key>DTSDKBuild</key>
+    <string>${SDK_BUILD}</string>
+    <key>DTSDKName</key>
+    <string>macosx${SDK_VER}</string>
+    <key>LSApplicationCategoryType</key>
+    <string>public.app-category.sports</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
@@ -189,12 +217,16 @@ cat > "${WIDGET_CONTENTS_DIR}/Info.plist" << WPLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>BuildMachineOSBuild</key>
+    <string>${OS_BUILD}</string>
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>EuroLeague Courtside Widgets</string>
+    <string>EuroLeague Courtside</string>
     <key>CFBundleExecutable</key>
     <string>EuroLeagueCourtsideWidget</string>
+    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>
     <key>CFBundleIdentifier</key>
     <string>com.euroleague.courtside.macos.widget</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -211,12 +243,18 @@ cat > "${WIDGET_CONTENTS_DIR}/Info.plist" << WPLIST
     </array>
     <key>CFBundleVersion</key>
     <string>${BUILD_NUMBER}</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>14.0</string>
+    <key>DTPlatformBuild</key>
+    <string>${SDK_BUILD}</string>
     <key>DTPlatformName</key>
     <string>macosx</string>
+    <key>DTPlatformVersion</key>
+    <string>${SDK_VER}</string>
+    <key>DTSDKBuild</key>
+    <string>${SDK_BUILD}</string>
     <key>DTSDKName</key>
-    <string>macosx26.0</string>
+    <string>macosx${SDK_VER}</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
     <key>NSExtension</key>
     <dict>
         <key>NSExtensionPointIdentifier</key>
@@ -244,10 +282,12 @@ cat > "${WIDGET_ENTITLEMENTS}" << WENT
 </plist>
 WENT
 
-# 7. Code Sign Inside-Out (WidgetKit .appex with Sandbox Entitlements first, then Main .app) & Verify
-codesign --force --sign - --entitlements "${WIDGET_ENTITLEMENTS}" "${WIDGET_APPEX_DIR}"
+# 7. Code Sign Inside-Out with Hardened Runtime (WidgetKit .appex first, then Main .app) & Verify
+xattr -cr "${BUNDLE_DIR}" 2>/dev/null || true
+codesign --force --options runtime --sign - --entitlements "${WIDGET_ENTITLEMENTS}" "${WIDGET_APPEX_DIR}"
 rm -f "${WIDGET_ENTITLEMENTS}"
-codesign --force --sign - "${BUNDLE_DIR}"
+codesign --force --options runtime --sign - "${BUNDLE_DIR}"
+codesign --verify --strict --verbose=2 "${WIDGET_APPEX_DIR}"
 codesign --verify --deep --strict --verbose=2 "${BUNDLE_DIR}"
 
 # 8. Package Distributable .zip and Drag-to-Applications .dmg
