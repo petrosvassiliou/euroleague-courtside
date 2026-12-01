@@ -71,7 +71,7 @@ struct MacSettingsWindowView: View {
                 }
                 .tag(2)
         }
-        .frame(width: 580, height: 430)
+        .frame(width: 590, height: 490)
     }
 
     // MARK: Tab 1 — General (My Club, Language, Appearance, Onboarding)
@@ -129,6 +129,36 @@ struct MacSettingsWindowView: View {
                     Label("Appearance", systemImage: "paintbrush")
                 }
                 .pickerStyle(.inline)
+            }
+
+            Section("Widgets (Notification Center & Live Desktop)") {
+                Toggle(isOn: Binding(
+                    get: { vm.isDesktopWidgetVisible },
+                    set: { _ in vm.toggleDesktopWidget() }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Floating Desktop Live Scoreboard Widget (⌘⇧W)")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text("Also available in macOS Notification Center → Edit Widgets → EuroLeague Courtside")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+
+                Picker("Desktop Widget Size", selection: Binding(
+                    get: { vm.desktopWidgetSizeMode },
+                    set: { vm.setDesktopWidgetSizeMode($0) }
+                )) {
+                    Text("Small").tag(0)
+                    Text("Medium").tag(1)
+                    Text("Large").tag(2)
+                }
+                .pickerStyle(.segmented)
+
+                Toggle("Keep Desktop Widget Floating Above Windows", isOn: Binding(
+                    get: { vm.desktopWidgetPinnedOnTop },
+                    set: { vm.setDesktopWidgetPinned($0) }
+                ))
             }
         }
         .formStyle(.grouped)
@@ -452,25 +482,23 @@ struct GameRemindersSheet: View {
                     vm.updateReminders(for: game, reminders: allOn ? [] : Set(GameReminderType.allCases))
                 } label: {
                     Text(allOn ? vm.strings.clearRemindersLabel : vm.strings.enableAllRemindersLabel)
-                        .font(.system(size: 12, weight: .black))
-                        .foregroundStyle(.white)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 9)
-                        .background(palette.euroLeagueOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .singleLinePill()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+
+                Spacer()
 
                 Button {
                     vm.reminderSheetGame = nil
                 } label: {
-                    Text("✓ OK")
-                        .font(.system(size: 12, weight: .black))
-                        .foregroundStyle(.white)
-                        .frame(width: 110)
-                        .padding(.vertical, 9)
-                        .background(palette.neonMadeGreen, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Text("Done")
+                        .singleLinePill()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.borderedProminent)
+                .tint(palette.euroLeagueOrange)
+                .controlSize(.large)
+                .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)

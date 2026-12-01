@@ -56,6 +56,13 @@ struct EuroLeagueCourtsideMacApp: App {
                     }
                 }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
+
+                Button("Toggle Desktop Live Widget") {
+                    Task { @MainActor in
+                        CourtsideViewModel.shared.toggleDesktopWidget()
+                    }
+                }
+                .keyboardShortcut("w", modifiers: [.command, .shift])
             }
         }
 
@@ -84,6 +91,13 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
         } else {
             NSApplication.shared.activate(ignoringOtherApps: true)
         }
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let first = urls.first else { return }
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        NSApplication.shared.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+        CourtsideViewModel.shared.handleDeepLink(first)
     }
 
     private func setupNativeMenuBarLiveScoreboard(vm: CourtsideViewModel) {
@@ -152,6 +166,10 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
         showWindowItem.target = self
         menu.addItem(showWindowItem)
 
+        let widgetItem = NSMenuItem(title: "Toggle Desktop Live Widget", action: #selector(toggleDesktopWidgetFromMenu), keyEquivalent: "W")
+        widgetItem.target = self
+        menu.addItem(widgetItem)
+
         let settingsItem = NSMenuItem(title: "\(vm.strings.navSettings)…", action: #selector(openSettingsFromStatusMenu), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
@@ -180,7 +198,11 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func bringWindowToFront() {
         NSApplication.shared.activate(ignoringOtherApps: true)
-        NSApplication.shared.windows.first?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+    }
+
+    @objc private func toggleDesktopWidgetFromMenu() {
+        CourtsideViewModel.shared.toggleDesktopWidget()
     }
 
     @objc private func openSettingsFromStatusMenu() {
@@ -244,6 +266,29 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
 
+            // Smoke-test Live Desktop Widget across Small, Medium, and Large modes
+            DesktopWidgetController.shared.show(vm: vm)
+            for sizeMode in 0...2 {
+                vm.setDesktopWidgetSizeMode(sizeMode)
+                try? await Task.sleep(nanoseconds: 140_000_000)
+            }
+            vm.setDesktopWidgetSizeMode(1)
+            try? await Task.sleep(nanoseconds: 160_000_000)
+
+            if let idx = CommandLine.arguments.firstIndex(of: "--capture-widget"),
+               idx + 1 < CommandLine.arguments.count {
+                let wPath = CommandLine.arguments[idx + 1]
+                let widgetPanel = NSApplication.shared.windows.first(where: { $0 is NSPanel && $0.isVisible })
+                if let view = widgetPanel?.contentView,
+                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    if let png = rep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: wPath), options: .atomic)
+                    }
+                }
+            }
+            DesktopWidgetController.shared.hide(vm: vm)
+
             if let idx = CommandLine.arguments.firstIndex(of: "--capture-match-center-el"),
                idx + 1 < CommandLine.arguments.count {
                 let outPath = CommandLine.arguments[idx + 1]
@@ -292,48 +337,47 @@ struct MacRootShellView: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            LiquidGlassAmbientBackdrop(activeTeam: vm.primaryTeam, mode: vm.themeMode)
+        NavigationSplitView {
+            nativeMacSidebar
+                .navigationSplitViewColumnWidth(min: 195, ideal: 215, max: 255)
+        } detail: {
+            ZStack(alignment: .bottomTrailing) {
+                LiquidGlassAmbientBackdrop(activeTeam: vm.primaryTeam, mode: vm.themeMode)
 
-            HStack(spacing: 0) {
-                liquidGlassSidebar
-                    .frame(width: 215)
-                    .padding(.leading, 12)
-                    .padding(.vertical, 12)
-
-                VStack(spacing: 0) {
-                    topGlassToolbar
-                        .padding(.horizontal, 18)
-                        .padding(.top, 12)
-
-                    Group {
-                        switch vm.selectedTab {
-                        case .myTeam:
-                            MyTeamHubView(vm: vm)
-                        case .matchCenter:
-                            MatchCenterView(vm: vm)
-                        case .standings:
-                            StandingsMacView(vm: vm)
-                        case .analytics:
-                            AnalyticsMacView(vm: vm)
-                        }
+                Group {
+                    switch vm.selectedTab {
+                    case .myTeam:
+                        MyTeamHubView(vm: vm)
+                    case .matchCenter:
+                        MatchCenterView(vm: vm)
+                    case .standings:
+                        StandingsMacView(vm: vm)
+                    case .analytics:
+                        AnalyticsMacView(vm: vm)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                if let toast = vm.toastBanner {
+                    Text(toast)
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(palette.neonMadeGreen, in: Capsule())
+                        .shadow(radius: 8)
+                        .padding(22)
+                        .transition(.opacity)
                 }
             }
-
-            if let toast = vm.toastBanner {
-                Text(toast)
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 9)
-                    .background(palette.neonMadeGreen, in: Capsule())
-                    .shadow(radius: 8)
-                    .padding(22)
-                    .transition(.opacity)
+            .navigationTitle(vm.selectedTab.title(vm.strings))
+            .navigationSubtitle(vm.syncStatusText)
+            .toolbar {
+                nativeMacWindowToolbar
             }
         }
+        .navigationSplitViewStyle(.balanced)
+        .tint(palette.euroLeagueOrange)
         .onAppear {
             vm.openSettingsHandler = { openSettings() }
         }
@@ -351,127 +395,97 @@ struct MacRootShellView: View {
         }
     }
 
-    private var liquidGlassSidebar: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 10) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .fill(palette.euroLeagueOrange)
-                        .frame(width: 36, height: 36)
-                    Image(systemName: "basketball.fill")
-                        .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Courtside 2.0")
-                        .font(.system(size: 15, weight: .black, design: .rounded))
-                        .foregroundStyle(palette.primaryText)
-                    Text("macOS Liquid Glass")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(palette.euroLeagueOrange)
+    private var nativeMacSidebar: some View {
+        List(selection: Binding<MacCourtsideTab?>(
+            get: { vm.selectedTab },
+            set: { newTab in
+                guard let tab = newTab else { return }
+                if tab == .standings { vm.selectedStandingsTeam = nil }
+                vm.selectedTab = tab
+            }
+        )) {
+            Section("Courtside 2.0") {
+                ForEach(MacCourtsideTab.allCases) { tab in
+                    Label(tab.title(vm.strings), systemImage: tab.sfSymbol)
+                        .tag(tab)
                 }
             }
-            .padding(.horizontal, 8)
-            .padding(.bottom, 8)
-
-            ForEach(MacCourtsideTab.allCases) { tab in
-                let selected = vm.selectedTab == tab
-                Button {
-                    if tab == .standings { vm.selectedStandingsTeam = nil }
-                    vm.selectedTab = tab
-                } label: {
-                    HStack(spacing: 10) {
-                        Image(systemName: tab.sfSymbol)
-                            .font(.system(size: 14, weight: .bold))
-                            .frame(width: 22)
-                        Text(tab.title(vm.strings))
-                            .font(.system(size: 13, weight: selected ? .black : .semibold, design: .rounded))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.85)
-                        Spacer()
-                        Text("⌘\(String(tab.shortcutCharacter.character))")
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(selected ? .white.opacity(0.85) : palette.mutedText)
-                    }
-                    .foregroundStyle(selected ? .white : palette.primaryText)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 9)
-                    .background(
-                        selected
-                            ? AnyShapeStyle(palette.euroLeagueOrange)
-                            : AnyShapeStyle(Color.clear),
-                        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    )
-                }
-                .buttonStyle(.plain)
-            }
-
-            Spacer()
-
-            HStack(spacing: 9) {
-                ClubCrestView(team: vm.primaryTeam, size: 28)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(vm.primaryTeam.code)
-                        .font(.system(size: 12, weight: .black, design: .rounded))
-                        .singleLinePill()
-                        .foregroundStyle(palette.primaryText)
-                    Text("\(vm.primaryTeam.wins)W–\(vm.primaryTeam.losses)L")
-                        .font(.system(size: 10, weight: .semibold))
-                        .singleLinePill()
-                        .foregroundStyle(palette.mutedText)
-                }
-                Spacer()
-                Button {
-                    vm.selectThemeMode(vm.themeMode.toggled())
-                } label: {
-                    Image(systemName: vm.themeMode.isLight ? "sun.max.fill" : "moon.stars.fill")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(palette.euroLeagueOrange)
-                        .padding(7)
-                        .background(palette.pillSurface, in: Circle())
-                }
-                .buttonStyle(.plain)
-
-                SettingsLink {
-                    Image(systemName: "gearshape.fill")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(palette.secondaryText)
-                        .padding(7)
-                        .background(palette.pillSurface, in: Circle())
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(10)
-            .background(palette.pillSurface.opacity(0.75), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
-        .padding(14)
-        .liquidGlassCard(cornerRadius: 22)
+        .listStyle(.sidebar)
+        .safeAreaInset(edge: .bottom) {
+            VStack(spacing: 0) {
+                Divider()
+                HStack(spacing: 8) {
+                    ClubCrestView(team: vm.primaryTeam, size: 26)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(vm.primaryTeam.code)
+                            .font(.system(size: 12, weight: .black, design: .rounded))
+                            .singleLinePill()
+                            .foregroundStyle(palette.primaryText)
+                        Text("\(vm.primaryTeam.wins)W–\(vm.primaryTeam.losses)L")
+                            .font(.system(size: 10, weight: .semibold))
+                            .singleLinePill()
+                            .foregroundStyle(palette.mutedText)
+                    }
+                    Spacer(minLength: 4)
+                    Button {
+                        vm.toggleDesktopWidget()
+                    } label: {
+                        Image(systemName: vm.isDesktopWidgetVisible ? "pip.fill" : "pip")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("Toggle Desktop Live Widget (⌘⇧W)")
+
+                    SettingsLink {
+                        Image(systemName: "gearshape")
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .help("\(vm.strings.navSettings) (⌘,)")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+            }
+            .background(.bar)
+        }
     }
 
-    private var topGlassToolbar: some View {
-        HStack(spacing: 12) {
-            Text(vm.syncStatusText)
-                .font(.system(size: 11, weight: .bold, design: .monospaced))
-                .lineLimit(1)
-                .foregroundStyle(palette.secondaryText)
-
-            Spacer()
-
-            HStack(spacing: 4) {
-                ForEach(AppLanguage.allCases) { lang in
-                    Button {
-                        vm.selectLanguage(lang)
-                    } label: {
-                        Text(lang.flagEmoji)
-                            .font(.system(size: 13))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 3)
-                            .background(vm.language == lang ? palette.euroLeagueOrange.opacity(0.22) : Color.clear, in: Capsule())
+    @ToolbarContentBuilder
+    private var nativeMacWindowToolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .primaryAction) {
+            Menu {
+                Picker("Language", selection: Binding(
+                    get: { vm.language },
+                    set: { vm.selectLanguage($0) }
+                )) {
+                    ForEach(AppLanguage.allCases) { lang in
+                        Text("\(lang.flagEmoji)  \(lang.nativeName)").tag(lang)
                     }
-                    .buttonStyle(.plain)
                 }
+            } label: {
+                Text("\(vm.language.flagEmoji) \(vm.language.rawValue.uppercased())")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .singleLinePill()
             }
-            .fixedSize(horizontal: true, vertical: false)
+            .help(vm.strings.languageSectionTitle)
+
+            Button {
+                vm.selectThemeMode(vm.themeMode.toggled())
+            } label: {
+                Label(
+                    vm.themeMode.isLight ? vm.strings.lightModeLabel : vm.strings.darkModeLabel,
+                    systemImage: vm.themeMode.isLight ? "sun.max.fill" : "moon.stars.fill"
+                )
+            }
+            .help("Toggle Daylight / Obsidian Liquid Glass (⌘⇧D)")
+
+            Button {
+                vm.toggleDesktopWidget()
+            } label: {
+                Label("Widget", systemImage: vm.isDesktopWidgetVisible ? "pip.fill" : "pip.enter")
+            }
+            .help("Toggle Desktop Live Scoreboard Widget (⌘⇧W)")
 
             Button {
                 if vm.updateResult.status == .updateAvailable {
@@ -482,19 +496,26 @@ struct MacRootShellView: View {
                 }
             } label: {
                 let hasUpd = vm.updateResult.status == .updateAvailable
-                Text(hasUpd ? "🚀 Update v\(vm.updateResult.latestVersionName)" : "v\(vm.installedVersionString)")
-                    .font(.system(size: 11, weight: .black, design: .rounded))
-                    .singleLinePill()
-                    .foregroundStyle(hasUpd ? .white : palette.euroLeagueOrange)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(hasUpd ? palette.neonMadeGreen : palette.euroLeagueOrange.opacity(0.14), in: Capsule())
+                Label(
+                    hasUpd ? "v\(vm.updateResult.latestVersionName)" : "v\(vm.installedVersionString)",
+                    systemImage: hasUpd ? "arrow.down.circle.fill" : "checkmark.seal"
+                )
             }
-            .buttonStyle(.plain)
-            .fixedSize(horizontal: true, vertical: false)
+            .tint(vm.updateResult.status == .updateAvailable ? palette.neonMadeGreen : nil)
+            .help(vm.strings.checkForUpdatesButton)
+
+            Button {
+                Task { await vm.triggerLiveSync(silent: false) }
+            } label: {
+                if vm.isSyncing {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Label(vm.strings.liveSyncButton.replacingOccurrences(of: "⚡ ", with: ""), systemImage: "bolt.fill")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(palette.euroLeagueOrange)
+            .help("\(vm.strings.liveSyncButton) (⌘R)")
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .liquidGlassCard(cornerRadius: 14)
     }
 }

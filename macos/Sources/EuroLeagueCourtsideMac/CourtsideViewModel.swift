@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import UserNotifications
+import WidgetKit
 import CourtsideCore
 
 public enum MacCourtsideTab: String, CaseIterable, Identifiable {
@@ -71,10 +72,17 @@ final class CourtsideViewModel: ObservableObject {
     @Published var selectedQuarterFilter: Int = 0 // 0 = ALL, 1..4 = Q1..Q4, 5 = OT
     @Published var clutchOnlyPbp: Bool = false
     @Published var selectedBoxscoreSide: Int = 0 // 0 = Home, 1 = Away
+    @Published var selectedBoxscorePlayerId: PlayerBoxscoreStat.ID? = nil
+    @Published var selectedStandingsRowId: EuroLeagueTeam.ID? = nil
     @Published var inspectedShot: ShotAttempt? = nil
     @Published var leaderMetric: Int = 0 // 0 = PIR, 1 = PTS, 2 = REB, 3 = AST
     @Published var comparisonTeamAId: String = "MUN"
     @Published var comparisonTeamBId: String = "PAN"
+
+    // Desktop & Notification Center Widget State
+    @Published var isDesktopWidgetVisible: Bool = false
+    @Published var desktopWidgetSizeMode: Int = 1 // 0 = Small, 1 = Medium, 2 = Large
+    @Published var desktopWidgetPinnedOnTop: Bool = true
 
     // Persisted Preferences
     @Published var primaryTeamId: String
@@ -147,6 +155,8 @@ final class CourtsideViewModel: ObservableObject {
         self.betaUpdatesEnabled = defaults.object(forKey: "courtside.betaUpdates") as? Bool ?? true
         self.comparisonTeamAId = savedTeam
         self.comparisonTeamBId = savedTeam == "PAN" ? "OLY" : "PAN"
+        self.desktopWidgetSizeMode = defaults.object(forKey: "courtside.desktopWidgetSize") as? Int ?? 1
+        self.desktopWidgetPinnedOnTop = defaults.object(forKey: "courtside.desktopWidgetPinned") as? Bool ?? true
 
         if let rawRemindersData = defaults.data(forKey: "courtside.perGameReminders"),
            let decoded = try? JSONDecoder().decode([String: Set<GameReminderType>].self, from: rawRemindersData) {
@@ -187,6 +197,7 @@ final class CourtsideViewModel: ObservableObject {
         }
         defaults.set(teamId, forKey: "courtside.primaryTeamId")
         defaults.set(Array(favoriteTeamIds), forKey: "courtside.favoriteTeamIds")
+        publishWidgetSnapshot()
     }
 
     func toggleFavoriteTeam(_ teamId: String) {
@@ -201,12 +212,44 @@ final class CourtsideViewModel: ObservableObject {
     func selectLanguage(_ lang: AppLanguage) {
         language = lang
         defaults.set(lang.rawValue, forKey: "courtside.language")
+        publishWidgetSnapshot()
     }
 
     func selectThemeMode(_ mode: AppThemeMode) {
         themeMode = mode
         defaults.set(mode.rawValue, forKey: "courtside.themeMode")
         applySystemWindowAppearance()
+        publishWidgetSnapshot()
+    }
+
+    func setDesktopWidgetSizeMode(_ mode: Int) {
+        desktopWidgetSizeMode = min(max(mode, 0), 2)
+        defaults.set(desktopWidgetSizeMode, forKey: "courtside.desktopWidgetSize")
+        DesktopWidgetController.shared.updatePanelGeometryAndLevel(vm: self)
+    }
+
+    func setDesktopWidgetPinned(_ pinned: Bool) {
+        desktopWidgetPinnedOnTop = pinned
+        defaults.set(pinned, forKey: "courtside.desktopWidgetPinned")
+        DesktopWidgetController.shared.updatePanelGeometryAndLevel(vm: self)
+    }
+
+    func toggleDesktopWidget() {
+        DesktopWidgetController.shared.toggle(vm: self)
+    }
+
+    func handleDeepLink(_ url: URL) {
+        guard let dest = CourtsideLiveEngine.parseCourtsideDeepLink(url) else { return }
+        switch dest {
+        case .game(let id, let round):
+            let resolvedRound = round ?? games.first(where: { $0.id == id })?.round ?? activeRound
+            openGameInMatchCenter(gameId: id, round: resolvedRound)
+        case .standings:
+            selectedStandingsTeam = nil
+            selectedTab = .standings
+        case .myTeam:
+            selectedTab = .myTeam
+        }
     }
 
     func updateNotificationChannels(tipOff: Bool, htFinal: Bool, closeGame: Bool) {
@@ -352,6 +395,26 @@ final class CourtsideViewModel: ObservableObject {
         }
 
         ensureSelectedGameInRound()
+        publishWidgetSnapshot()
+    }
+
+    func publishWidgetSnapshot() {
+        guard !games.isEmpty else { return }
+        let snap = CourtsideLiveEngine.buildWidgetSnapshot(
+            seasonCode: seasonCode,
+            activeRound: activeRound,
+            language: language,
+            themeMode: themeMode,
+            primaryTeam: primaryTeam,
+            games: games,
+            standings: standings
+        )
+        Task.detached(priority: .utility) {
+            try? CourtsideLiveEngine.saveWidgetSnapshot(snap)
+            if Bundle.main.bundleIdentifier != nil {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
+        }
     }
 
     func ensureSelectedGameInRound() {
@@ -380,6 +443,7 @@ final class CourtsideViewModel: ObservableObject {
         Task.detached(priority: .utility) {
             try? CourtsideLiveEngine.saveOfflineCacheV2(cache, to: target)
         }
+        publishWidgetSnapshot()
     }
 
     // MARK: - High-Speed 5s Live EuroLeague Sync Loop

@@ -16,19 +16,33 @@ echo "🏀 Building ${APP_NAME} v${VERSION_NAME} (Build ${BUILD_NUMBER}) for mac
 # 1. Run Core & Feature Parity Test Suite
 (cd "${ROOT_DIR}" && swift run --package-path macos CourtsideMacTests)
 
-# 2. Build Release Native Binary
+# 2. Build Release Native Binaries (Main App + WidgetKit Extension)
 swift build -c release --package-path "${ROOT_DIR}/macos" --product EuroLeagueCourtsideMac
-BIN_PATH="$(swift build -c release --package-path "${ROOT_DIR}/macos" --show-bin-path)/EuroLeagueCourtsideMac"
+swift build -c release --package-path "${ROOT_DIR}/macos" --product EuroLeagueCourtsideWidget
+BIN_DIR="$(swift build -c release --package-path "${ROOT_DIR}/macos" --show-bin-path)"
+BIN_PATH="${BIN_DIR}/EuroLeagueCourtsideMac"
+WIDGET_BIN_PATH="${BIN_DIR}/EuroLeagueCourtsideWidget"
 
-# 3. Assemble .app Bundle Structure
+# 3. Assemble .app Bundle & PlugIns/EuroLeagueCourtsideWidget.appex Structure
+PLUGINS_DIR="${CONTENTS_DIR}/PlugIns"
+WIDGET_APPEX_DIR="${PLUGINS_DIR}/EuroLeagueCourtsideWidget.appex"
+WIDGET_CONTENTS_DIR="${WIDGET_APPEX_DIR}/Contents"
+WIDGET_MACOS_DIR="${WIDGET_CONTENTS_DIR}/MacOS"
+WIDGET_RESOURCES_DIR="${WIDGET_CONTENTS_DIR}/Resources"
+
 rm -rf "${BUNDLE_DIR}"
-mkdir -p "${MACOS_BIN_DIR}" "${RESOURCES_DIR}"
+mkdir -p "${MACOS_BIN_DIR}" "${RESOURCES_DIR}" "${WIDGET_MACOS_DIR}" "${WIDGET_RESOURCES_DIR}"
 cp "${BIN_PATH}" "${MACOS_BIN_DIR}/EuroLeagueCourtsideMac"
 chmod +x "${MACOS_BIN_DIR}/EuroLeagueCourtsideMac"
 
-# 4. Bundle Offline Live Snapshot & All 20 Official Club Crests
+cp "${WIDGET_BIN_PATH}" "${WIDGET_MACOS_DIR}/EuroLeagueCourtsideWidget"
+chmod +x "${WIDGET_MACOS_DIR}/EuroLeagueCourtsideWidget"
+
+# 4. Bundle Offline Live Snapshot & All 20 Official Club Crests (Main App + WidgetKit Extension)
 cp "${ROOT_DIR}/app/src/main/assets/euroleague_live_snapshot.json" "${RESOURCES_DIR}/euroleague_live_snapshot.json"
 cp "${ROOT_DIR}/app/src/main/res/drawable-nodpi/club_logo_"*.png "${RESOURCES_DIR}/"
+cp "${ROOT_DIR}/app/src/main/assets/euroleague_live_snapshot.json" "${WIDGET_RESOURCES_DIR}/euroleague_live_snapshot.json"
+cp "${ROOT_DIR}/app/src/main/res/drawable-nodpi/club_logo_"*.png "${WIDGET_RESOURCES_DIR}/"
 
 # 5. Generate Liquid Glass macOS AppIcon.icns via CoreGraphics + iconutil
 ICONSET_DIR="${ROOT_DIR}/macos/dist/AppIcon.iconset"
@@ -154,13 +168,79 @@ cat > "${CONTENTS_DIR}/Info.plist" << PLIST
     <true/>
     <key>NSPrincipalClass</key>
     <string>NSApplication</string>
+    <key>CFBundleURLTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleURLName</key>
+            <string>com.euroleague.courtside.deeplink</string>
+            <key>CFBundleURLSchemes</key>
+            <array>
+                <string>courtside</string>
+            </array>
+        </dict>
+    </array>
 </dict>
 </plist>
 PLIST
 
-# 7. Ad-hoc Code Sign & Verify
-codesign --force --deep --sign - "${BUNDLE_DIR}"
-codesign --verify --verbose=2 "${BUNDLE_DIR}"
+# 6b. Write WidgetKit Extension Info.plist & Entitlements
+cat > "${WIDGET_CONTENTS_DIR}/Info.plist" << WPLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleDisplayName</key>
+    <string>EuroLeague Courtside Widgets</string>
+    <key>CFBundleExecutable</key>
+    <string>EuroLeagueCourtsideWidget</string>
+    <key>CFBundleIdentifier</key>
+    <string>com.euroleague.courtside.macos.widget</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>EuroLeagueCourtsideWidget</string>
+    <key>CFBundlePackageType</key>
+    <string>XPC!</string>
+    <key>CFBundleShortVersionString</key>
+    <string>${VERSION_NAME}</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>MacOSX</string>
+    </array>
+    <key>CFBundleVersion</key>
+    <string>${BUILD_NUMBER}</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>14.0</string>
+    <key>NSExtension</key>
+    <dict>
+        <key>NSExtensionPointIdentifier</key>
+        <string>com.apple.widgetkit-extension</string>
+    </dict>
+</dict>
+</plist>
+WPLIST
+
+WIDGET_ENTITLEMENTS="${ROOT_DIR}/macos/dist/widget.entitlements"
+cat > "${WIDGET_ENTITLEMENTS}" << WENT
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+    <key>com.apple.security.network.client</key>
+    <true/>
+</dict>
+</plist>
+WENT
+
+# 7. Code Sign Inside-Out (WidgetKit .appex with Sandbox Entitlements first, then Main .app) & Verify
+codesign --force --sign - --entitlements "${WIDGET_ENTITLEMENTS}" "${WIDGET_APPEX_DIR}"
+rm -f "${WIDGET_ENTITLEMENTS}"
+codesign --force --sign - "${BUNDLE_DIR}"
+codesign --verify --deep --strict --verbose=2 "${BUNDLE_DIR}"
 
 # 8. Package Distributable .zip and Drag-to-Applications .dmg
 ZIP_OUT="${ROOT_DIR}/macos/dist/EuroLeague-Courtside-v${VERSION_NAME}-macOS.zip"

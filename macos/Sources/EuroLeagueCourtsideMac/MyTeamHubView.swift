@@ -27,37 +27,60 @@ struct MyTeamHubView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
-                // 1. 20-Club Liquid Glass Switcher Strip
+                // 1. Native macOS Club Picker + Quick Favorites Strip
+                HStack(spacing: 12) {
+                    Picker(vm.strings.navMyTeam, selection: Binding(
+                        get: { vm.primaryTeam.id },
+                        set: { vm.selectPrimaryTeam($0) }
+                    )) {
+                        ForEach(vm.standings) { club in
+                            Text("\(club.name) (\(club.code))").tag(club.id)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: 310)
+
+                    Toggle(isOn: Binding(
+                        get: { vm.favoriteTeamIds.contains(vm.primaryTeam.id) },
+                        set: { _ in vm.toggleFavoriteTeam(vm.primaryTeam.id) }
+                    )) {
+                        Label(vm.strings.filterFavorites.replacingOccurrences(of: "★ ", with: ""), systemImage: "star.fill")
+                            .singleLinePill()
+                    }
+                    .toggleStyle(.button)
+                    .tint(.yellow)
+                    .fixedSize(horizontal: true, vertical: false)
+
+                    Spacer()
+
+                    Button {
+                        vm.toggleDesktopWidget()
+                    } label: {
+                        Label("Desktop Widget", systemImage: vm.isDesktopWidgetVisible ? "pip.fill" : "pip.enter")
+                            .singleLinePill()
+                    }
+                    .buttonStyle(.bordered)
+                    .fixedSize(horizontal: true, vertical: false)
+                }
+
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         ForEach(vm.standings) { club in
                             let isPrimary = CourtsideAnalytics.canonicalClubId(club.id) == CourtsideAnalytics.canonicalClubId(vm.primaryTeam.id)
-                            let isFav = vm.favoriteTeamIds.contains(club.id)
-                            HStack(spacing: 7) {
-                                ClubCrestView(team: club, size: 22)
-                                Text(club.code)
-                                    .font(.system(size: 12, weight: isPrimary ? .black : .semibold, design: .rounded))
-                                    .foregroundStyle(isPrimary ? palette.euroLeagueOrange : palette.primaryText)
-                                Button {
-                                    vm.toggleFavoriteTeam(club.id)
-                                } label: {
-                                    Image(systemName: isFav ? "star.fill" : "star")
-                                        .font(.system(size: 10))
-                                        .foregroundStyle(isFav ? Color.yellow : palette.mutedText)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                            .padding(.horizontal, 11)
-                            .padding(.vertical, 7)
-                            .liquidGlassCard(
-                                cornerRadius: 12,
-                                isSelected: isPrimary,
-                                accentGlow: Color(hex: club.primaryColorHex),
-                                interactive: true
-                            )
-                            .onTapGesture {
+                            Button {
                                 vm.selectPrimaryTeam(club.id)
+                            } label: {
+                                HStack(spacing: 6) {
+                                    ClubCrestView(team: club, size: 18)
+                                    Text(club.code)
+                                        .font(.system(size: 11.5, weight: isPrimary ? .black : .semibold, design: .rounded))
+                                        .singleLinePill()
+                                }
                             }
+                            .buttonStyle(.bordered)
+                            .tint(isPrimary ? palette.euroLeagueOrange : nil)
+                            .controlSize(.small)
+                            .fixedSize(horizontal: true, vertical: false)
                         }
                     }
                     .padding(.vertical, 2)
@@ -89,15 +112,14 @@ struct MyTeamHubView: View {
                         Button {
                             Task { await vm.verifyClubRosterNow() }
                         } label: {
-                            Text(vm.strings.verifyRosterButton)
-                                .font(.system(size: 12, weight: .bold))
-                                .singleLinePill()
-                                .foregroundStyle(palette.neonMadeGreen)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 7)
-                                .liquidGlassCard(cornerRadius: 10, isSelected: true, accentGlow: palette.neonMadeGreen, interactive: true)
+                            Label(
+                                vm.strings.verifyRosterButton.replacingOccurrences(of: "✓ ", with: ""),
+                                systemImage: "checkmark.seal.fill"
+                            )
+                            .singleLinePill()
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.bordered)
+                        .tint(palette.neonMadeGreen)
                         .fixedSize(horizontal: true, vertical: false)
                     }
 
@@ -199,13 +221,11 @@ struct MyTeamHubView: View {
                             Text(activeReminders.count == GameReminderType.allCases.count ? "ALL" : "\(activeReminders.count)")
                         }
                     }
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(activeReminders.isEmpty ? palette.secondaryText : palette.euroLeagueOrange)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
-                    .background(palette.pillSurface, in: Capsule())
+                    .singleLinePill()
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .tint(activeReminders.isEmpty ? nil : palette.euroLeagueOrange)
             }
 
             HStack(spacing: 16) {
@@ -270,14 +290,10 @@ struct MyTeamHubView: View {
             vm.openGameInMatchCenter(gameId: game.id, round: game.round)
         } label: {
             Label("Gamecast", systemImage: "sportscourt.fill")
-                .font(.system(size: 11, weight: .bold))
                 .singleLinePill()
-                .foregroundStyle(.white)
-                .padding(.horizontal, 11)
-                .padding(.vertical, 7)
-                .background(palette.euroLeagueOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.borderedProminent)
+        .tint(palette.euroLeagueOrange)
         .fixedSize(horizontal: true, vertical: false)
     }
 
@@ -286,14 +302,9 @@ struct MyTeamHubView: View {
             vm.exportSingleGameToAppleCalendar(game)
         } label: {
             Label(vm.strings.exportAppleCalendarButton, systemImage: "calendar.badge.plus")
-                .font(.system(size: 11, weight: .bold))
                 .singleLinePill()
-                .foregroundStyle(palette.primaryText)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.bordered)
         .fixedSize(horizontal: true, vertical: false)
     }
 
@@ -302,14 +313,9 @@ struct MyTeamHubView: View {
             vm.exportSeasonIcsWithSavePanel()
         } label: {
             Label(vm.strings.exportSeasonIcsButton, systemImage: "square.and.arrow.down")
-                .font(.system(size: 11, weight: .bold))
                 .singleLinePill()
-                .foregroundStyle(palette.secondaryText)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.bordered)
         .fixedSize(horizontal: true, vertical: false)
     }
 

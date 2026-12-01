@@ -3,102 +3,127 @@ import CourtsideCore
 
 // MARK: - TAB 3 (⌘3): OFFICIAL EUROLEAGUE STANDINGS & CLUB DETAIL VIEW
 
+private struct RankedClubRow: Identifiable {
+    let rank: Int
+    let club: EuroLeagueTeam
+    var id: String { club.id }
+}
+
 struct StandingsMacView: View {
     @ObservedObject var vm: CourtsideViewModel
     @Environment(\.glassPalette) private var palette
+
+    private var rankedStandings: [RankedClubRow] {
+        vm.standings.enumerated().map { RankedClubRow(rank: $0.offset + 1, club: $0.element) }
+    }
 
     var body: some View {
         if let detailTeam = vm.selectedStandingsTeam {
             standingsTeamDetailView(detailTeam)
         } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text(vm.strings.standingsHeader)
-                            .font(.system(size: 20, weight: .black, design: .rounded))
-                            .foregroundStyle(palette.primaryText)
-                        Spacer()
-                        Text("Top 6 Quarterfinals • 7–10 Play-In • Regulation PF/PA (OT Excluded)")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(palette.mutedText)
-                    }
-
-                    VStack(spacing: 6) {
-                        HStack {
-                            Text("#").frame(width: 28, alignment: .leading)
-                            Text("CLUB").frame(maxWidth: .infinity, alignment: .leading)
-                            Text("GP").frame(width: 38)
-                            Text("W").frame(width: 36)
-                            Text("L").frame(width: 36)
-                            Text("PF").frame(width: 52)
-                            Text("PA").frame(width: 52)
-                            Text("DIFF").frame(width: 54)
-                            Text("ORTG").frame(width: 52)
-                            Text("FORM").frame(width: 108)
-                        }
-                        .font(.system(size: 10, weight: .black))
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Text(vm.strings.standingsHeader)
+                        .font(.system(size: 19, weight: .black, design: .rounded))
+                        .foregroundStyle(palette.primaryText)
+                    Spacer()
+                    Text("Top 6 Quarterfinals • 7–10 Play-In • Click any row for Club Hub")
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(palette.mutedText)
-                        .padding(.horizontal, 14)
+                }
 
-                        ForEach(Array(vm.standings.enumerated()), id: \.element.id) { (idx, club) in
-                            let rank = idx + 1
-                            let isMyClub = CourtsideAnalytics.canonicalClubId(club.id) == CourtsideAnalytics.canonicalClubId(vm.primaryTeam.id)
-                            let zoneColor: Color = rank <= 6 ? palette.neonMadeGreen : (rank <= 10 ? palette.euroLeagueOrange : palette.mutedText.opacity(0.35))
+                Table(rankedStandings, selection: Binding(
+                    get: { vm.selectedStandingsRowId },
+                    set: { selId in
+                        vm.selectedStandingsRowId = selId
+                        if let selId, let match = rankedStandings.first(where: { $0.id == selId }) {
+                            vm.selectedStandingsTeam = match.club
+                            vm.selectedStandingsRowId = nil
+                        }
+                    }
+                )) {
+                    TableColumn("#") { row in
+                        let zoneColor: Color = row.rank <= 6 ? palette.neonMadeGreen : (row.rank <= 10 ? palette.euroLeagueOrange : palette.mutedText)
+                        Text("\(row.rank)")
+                            .font(.system(size: 12, weight: .black, design: .monospaced))
+                            .foregroundStyle(zoneColor)
+                    }
+                    .width(30)
 
-                            HStack {
-                                Text("\(rank)")
-                                    .font(.system(size: 12, weight: .black, design: .rounded))
-                                    .foregroundStyle(zoneColor)
-                                    .frame(width: 28, alignment: .leading)
+                    TableColumn("Club") { row in
+                        let isMyClub = CourtsideAnalytics.canonicalClubId(row.club.id) == CourtsideAnalytics.canonicalClubId(vm.primaryTeam.id)
+                        HStack(spacing: 9) {
+                            ClubCrestView(team: row.club, size: 22)
+                            Text(row.club.name)
+                                .font(.system(size: 12.5, weight: isMyClub ? .black : .semibold))
+                                .foregroundStyle(isMyClub ? palette.euroLeagueOrange : palette.primaryText)
+                                .lineLimit(1)
+                        }
+                    }
+                    .width(min: 200, ideal: 260)
 
-                                HStack(spacing: 10) {
-                                    ClubCrestView(team: club, size: 26)
-                                    Text(club.name)
-                                        .font(.system(size: 13, weight: isMyClub ? .black : .bold))
-                                        .foregroundStyle(palette.primaryText)
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                    TableColumn("GP") { row in
+                        Text("\(row.club.gamesPlayed)")
+                            .font(.system(size: 11.5, design: .monospaced))
+                    }
+                    .width(38)
 
-                                Text("\(club.gamesPlayed)").frame(width: 38)
-                                Text("\(club.wins)").fontWeight(.black).foregroundStyle(palette.neonMadeGreen).frame(width: 36)
-                                Text("\(club.losses)").foregroundStyle(palette.neonMissedRed).frame(width: 36)
-                                Text("\(club.pointsFor)").frame(width: 52)
-                                Text("\(club.pointsAgainst)").frame(width: 52)
-                                Text(club.pointDiff >= 0 ? "+\(club.pointDiff)" : "\(club.pointDiff)")
-                                    .fontWeight(.bold)
-                                    .foregroundStyle(club.pointDiff >= 0 ? palette.neonMadeGreen : palette.neonMissedRed)
-                                    .frame(width: 54)
-                                Text(String(format: "%.1f", club.offensiveRating)).frame(width: 52)
+                    TableColumn("W") { row in
+                        Text("\(row.club.wins)")
+                            .font(.system(size: 12, weight: .black, design: .monospaced))
+                            .foregroundStyle(palette.neonMadeGreen)
+                    }
+                    .width(36)
 
-                                HStack(spacing: 4) {
-                                    ForEach(Array(club.streak.enumerated()), id: \.offset) { _, s in
-                                        Text(s)
-                                            .font(.system(size: 9, weight: .black))
-                                            .foregroundStyle(.white)
-                                            .frame(width: 17, height: 17)
-                                            .background(s == "W" ? palette.neonMadeGreen : palette.neonMissedRed, in: Circle())
-                                    }
-                                }
-                                .frame(width: 108)
-                            }
+                    TableColumn("L") { row in
+                        Text("\(row.club.losses)")
                             .font(.system(size: 12, design: .monospaced))
-                            .foregroundStyle(palette.secondaryText)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 9)
-                            .liquidGlassCard(
-                                cornerRadius: 13,
-                                isSelected: isMyClub,
-                                accentGlow: Color(hex: club.primaryColorHex),
-                                interactive: true
-                            )
-                            .onTapGesture {
-                                vm.selectedStandingsTeam = club
+                            .foregroundStyle(palette.neonMissedRed)
+                    }
+                    .width(36)
+
+                    TableColumn("PF") { row in
+                        Text("\(row.club.pointsFor)")
+                            .font(.system(size: 11.5, design: .monospaced))
+                    }
+                    .width(50)
+
+                    TableColumn("PA") { row in
+                        Text("\(row.club.pointsAgainst)")
+                            .font(.system(size: 11.5, design: .monospaced))
+                    }
+                    .width(50)
+
+                    TableColumn("DIFF") { row in
+                        Text(row.club.pointDiff >= 0 ? "+\(row.club.pointDiff)" : "\(row.club.pointDiff)")
+                            .font(.system(size: 11.5, weight: .bold, design: .monospaced))
+                            .foregroundStyle(row.club.pointDiff >= 0 ? palette.neonMadeGreen : palette.neonMissedRed)
+                    }
+                    .width(54)
+
+                    TableColumn("ORTG") { row in
+                        Text(String(format: "%.1f", row.club.offensiveRating))
+                            .font(.system(size: 11.5, design: .monospaced))
+                    }
+                    .width(54)
+
+                    TableColumn("Form") { row in
+                        HStack(spacing: 3) {
+                            ForEach(Array(row.club.streak.enumerated()), id: \.offset) { _, s in
+                                Text(s)
+                                    .font(.system(size: 9, weight: .black))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 16, height: 16)
+                                    .background(s == "W" ? palette.neonMadeGreen : palette.neonMissedRed, in: Circle())
                             }
                         }
                     }
+                    .width(102)
                 }
-                .padding(20)
+                .alternatingRowBackgrounds(.enabled)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
+            .padding(18)
         }
     }
 
@@ -114,15 +139,13 @@ struct StandingsMacView: View {
                     Button {
                         vm.selectedStandingsTeam = nil
                     } label: {
-                        Text(vm.strings.backToStandingsButton)
-                            .font(.system(size: 12, weight: .bold))
-                            .singleLinePill()
-                            .foregroundStyle(palette.primaryText)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .liquidGlassCard(cornerRadius: 10, interactive: true)
+                        Label(
+                            vm.strings.backToStandingsButton.replacingOccurrences(of: "← ", with: ""),
+                            systemImage: "chevron.left"
+                        )
+                        .singleLinePill()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.bordered)
                     .fixedSize(horizontal: true, vertical: false)
 
                     Spacer()
@@ -131,15 +154,14 @@ struct StandingsMacView: View {
                         vm.selectPrimaryTeam(team.id)
                         vm.showToast("★ \(team.name) → \(vm.strings.navMyTeam)")
                     } label: {
-                        Text(vm.strings.setAsMyTeamButton)
-                            .font(.system(size: 12, weight: .black))
-                            .singleLinePill()
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 7)
-                            .background(palette.euroLeagueOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        Label(
+                            vm.strings.setAsMyTeamButton.replacingOccurrences(of: "★ ", with: ""),
+                            systemImage: "star.fill"
+                        )
+                        .singleLinePill()
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.borderedProminent)
+                    .tint(palette.euroLeagueOrange)
                     .fixedSize(horizontal: true, vertical: false)
                 }
 
@@ -278,21 +300,15 @@ struct AnalyticsMacView: View {
                             .font(.system(size: 19, weight: .black, design: .rounded))
                             .foregroundStyle(palette.primaryText)
                         Spacer()
-                        ForEach([(0, "PIR"), (1, "PPG"), (2, "RPG"), (3, "APG")], id: \.0) { (idx, label) in
-                            Button {
-                                vm.leaderMetric = idx
-                            } label: {
-                                Text(label)
-                                    .font(.system(size: 11, weight: vm.leaderMetric == idx ? .black : .semibold))
-                                    .singleLinePill()
-                                    .foregroundStyle(vm.leaderMetric == idx ? .white : palette.primaryText)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 5)
-                                    .background(vm.leaderMetric == idx ? palette.euroLeagueOrange : palette.pillSurface, in: Capsule())
-                            }
-                            .buttonStyle(.plain)
-                            .fixedSize(horizontal: true, vertical: false)
+                        Picker("", selection: $vm.leaderMetric) {
+                            Text("PIR").tag(0)
+                            Text("PPG").tag(1)
+                            Text("RPG").tag(2)
+                            Text("APG").tag(3)
                         }
+                        .labelsHidden()
+                        .pickerStyle(.segmented)
+                        .fixedSize(horizontal: true, vertical: false)
                     }
 
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 10)], spacing: 10) {

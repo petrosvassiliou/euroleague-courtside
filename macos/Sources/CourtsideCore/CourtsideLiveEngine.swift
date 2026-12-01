@@ -231,12 +231,141 @@ public struct AppReleaseCheckResult: Hashable, Sendable {
     }
 }
 
+// MARK: - Shared WidgetKit & Desktop Widget Snapshot Bridge
+
+public struct WidgetSharedSnapshot: Codable, Sendable {
+    public var updatedAtEpochMs: Int64
+    public var seasonCode: String
+    public var activeRound: Int
+    public var languageCode: String
+    public var themeModeCode: String
+    public var primaryTeamId: String
+    public var spotlightGame: EuroLeagueGame?
+    public var roundGames: [EuroLeagueGame]
+    public var topStandings: [EuroLeagueTeam]
+
+    public init(
+        updatedAtEpochMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
+        seasonCode: String,
+        activeRound: Int,
+        languageCode: String,
+        themeModeCode: String,
+        primaryTeamId: String,
+        spotlightGame: EuroLeagueGame?,
+        roundGames: [EuroLeagueGame],
+        topStandings: [EuroLeagueTeam]
+    ) {
+        self.updatedAtEpochMs = updatedAtEpochMs
+        self.seasonCode = seasonCode
+        self.activeRound = activeRound
+        self.languageCode = languageCode
+        self.themeModeCode = themeModeCode
+        self.primaryTeamId = primaryTeamId
+        self.spotlightGame = spotlightGame
+        self.roundGames = roundGames
+        self.topStandings = topStandings
+    }
+}
+
 // MARK: - Live Sync, Cloudflare Cache Bypass, Alert & Update Engine
 
 public enum CourtsideLiveEngine {
 
-    public static let currentVersionName = "2.0.0-beta.8"
-    public static let currentBuildNumber = 32
+    public static let currentVersionName = "2.0.0-beta.9"
+    public static let currentBuildNumber = 33
+
+    public static var sharedWidgetSnapshotURL: URL {
+        let base = URL(fileURLWithPath: NSHomeDirectory())
+            .appendingPathComponent("Library/Application Support/EuroLeagueCourtside", isDirectory: true)
+        return base.appendingPathComponent("widget_snapshot_v2.json")
+    }
+
+    public static func buildWidgetSnapshot(
+        seasonCode: String,
+        activeRound: Int,
+        language: AppLanguage,
+        themeMode: AppThemeMode,
+        primaryTeam: EuroLeagueTeam,
+        games: [EuroLeagueGame],
+        standings: [EuroLeagueTeam]
+    ) -> WidgetSharedSnapshot {
+        let pCanon = CourtsideAnalytics.canonicalClubId(primaryTeam.id)
+        let clubGames = games.filter {
+            CourtsideAnalytics.canonicalClubId($0.homeTeam.id) == pCanon ||
+            CourtsideAnalytics.canonicalClubId($0.awayTeam.id) == pCanon
+        }
+        let spotlight = clubGames.first(where: { $0.status == .live })
+            ?? games.first(where: { $0.status == .live })
+            ?? clubGames.first(where: { $0.round == activeRound })
+            ?? clubGames.first(where: { $0.status == .upcoming })
+            ?? games.first(where: { $0.round == activeRound })
+            ?? games.first
+
+        // Strip heavy boxscore/shot/pbp arrays for compact, ultra-fast WidgetKit deserialization
+        func slim(_ g: EuroLeagueGame) -> EuroLeagueGame {
+            var c = g
+            c.boxscoreHome = []
+            c.boxscoreAway = []
+            c.shots = []
+            c.playByPlay = []
+            return c
+        }
+
+        let sortedRound = games
+            .filter { $0.status == .live || $0.round == activeRound }
+            .sorted { ($0.status == .live ? 0 : 1, $0.tipOffEpochMillis, $0.gameCode) < ($1.status == .live ? 0 : 1, $1.tipOffEpochMillis, $1.gameCode) }
+            .prefix(8)
+            .map(slim)
+
+        return WidgetSharedSnapshot(
+            seasonCode: seasonCode,
+            activeRound: activeRound,
+            languageCode: language.rawValue,
+            themeModeCode: themeMode.rawValue,
+            primaryTeamId: primaryTeam.id,
+            spotlightGame: spotlight.map(slim),
+            roundGames: Array(sortedRound),
+            topStandings: Array(standings.prefix(8))
+        )
+    }
+
+    public static func saveWidgetSnapshot(_ snapshot: WidgetSharedSnapshot, to customURL: URL? = nil) throws {
+        let target = customURL ?? sharedWidgetSnapshotURL
+        try FileManager.default.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+        let data = try JSONEncoder().encode(snapshot)
+        try data.write(to: target, options: .atomic)
+    }
+
+    public static func loadWidgetSnapshot(from customURL: URL? = nil) -> WidgetSharedSnapshot? {
+        let target = customURL ?? sharedWidgetSnapshotURL
+        guard let data = try? Data(contentsOf: target) else { return nil }
+        return try? JSONDecoder().decode(WidgetSharedSnapshot.self, from: data)
+    }
+
+    public enum CourtsideDeepLinkDestination: Equatable, Sendable {
+        case game(id: String, round: Int?)
+        case standings
+        case myTeam
+    }
+
+    public static func parseCourtsideDeepLink(_ url: URL) -> CourtsideDeepLinkDestination? {
+        guard url.scheme?.lowercased() == "courtside" else { return nil }
+        let host = (url.host ?? "").lowercased()
+        let pathParts = url.pathComponents.filter { $0 != "/" }
+        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let roundParam = comps?.queryItems?.first(where: { $0.name == "round" })?.value.flatMap { Int($0) }
+
+        if host == "game", let gid = pathParts.first, !gid.isEmpty {
+            return .game(id: gid, round: roundParam)
+        }
+        if host == "standings" {
+            return .standings
+        }
+        if host == "myteam" {
+            return .myTeam
+        }
+        return nil
+    }
 
     // MARK: - Localized Game Date & Time Formatting + Matchweek Resolution
 

@@ -209,6 +209,28 @@ struct CourtsideMacTestsRunner {
         let r15Game = syncedSchedule.first { $0.gameCode == 144 }
         check(r15Game?.tipOffEpochMillis == 1_796_320_800_000, "V2 schedule sync must update tipOffEpochMillis")
 
-        print("✅ All 9 EuroLeague Courtside 2.0 macOS test suites PASSED (\(decoded.teams.count) clubs, \(decoded.players.count) players, \(decoded.games.count) games verified)!")
+        // 10. WidgetSharedSnapshot Bridge & Deep-Link URL Parser (`courtside://`)
+        let tmpWidgetUrl = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("courtside_widget_snap_\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tmpWidgetUrl) }
+        let wSnap = CourtsideLiveEngine.buildWidgetSnapshot(
+            seasonCode: decoded.seasonCode,
+            activeRound: 15,
+            language: .el,
+            themeMode: .light,
+            primaryTeam: bayern,
+            games: decoded.games,
+            standings: decoded.teams
+        )
+        try CourtsideLiveEngine.saveWidgetSnapshot(wSnap, to: tmpWidgetUrl)
+        let loadedWSnap = CourtsideLiveEngine.loadWidgetSnapshot(from: tmpWidgetUrl)
+        check(loadedWSnap?.activeRound == 15 && !(loadedWSnap?.roundGames.isEmpty ?? true), "WidgetSharedSnapshot round-trip failed")
+        check(loadedWSnap?.topStandings.count == 8, "WidgetSharedSnapshot expected top 8 standings")
+
+        let gameUrl = URL(string: "courtside://game/E2026_150?round=15")!
+        check(CourtsideLiveEngine.parseCourtsideDeepLink(gameUrl) == .game(id: "E2026_150", round: 15), "Widget game deep-link failed")
+        check(CourtsideLiveEngine.parseCourtsideDeepLink(URL(string: "courtside://standings")!) == .standings, "Widget standings deep-link failed")
+
+        print("✅ All 10 EuroLeague Courtside 2.0 macOS test suites PASSED (\(decoded.teams.count) clubs, \(decoded.players.count) players, \(decoded.games.count) games verified)!")
     }
 }

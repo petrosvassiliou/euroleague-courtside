@@ -9,6 +9,7 @@ let package = Package(
     products: [
         .library(name: "CourtsideCore", targets: ["CourtsideCore"]),
         .executable(name: "EuroLeagueCourtsideMac", targets: ["EuroLeagueCourtsideMac"]),
+        .executable(name: "EuroLeagueCourtsideWidget", targets: ["EuroLeagueCourtsideWidget"]),
         .executable(name: "CourtsideMacTests", targets: ["CourtsideMacTests"])
     ],
     targets: [
@@ -20,6 +21,11 @@ let package = Package(
             name: "EuroLeagueCourtsideMac",
             dependencies: ["CourtsideCore"],
             path: "Sources/EuroLeagueCourtsideMac"
+        ),
+        .executableTarget(
+            name: "EuroLeagueCourtsideWidget",
+            dependencies: ["CourtsideCore"],
+            path: "Sources/EuroLeagueCourtsideWidget"
         ),
         .executableTarget(
             name: "CourtsideMacTests",
