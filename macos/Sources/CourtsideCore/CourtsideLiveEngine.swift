@@ -203,6 +203,7 @@ public struct AppReleaseCheckResult: Hashable, Sendable {
     public var releaseTitle: String
     public var htmlUrl: String
     public var macDownloadUrl: String
+    public var macZipUrl: String
     public var isPreRelease: Bool
     public var lastCheckedTime: String
     public var errorMessage: String?
@@ -213,6 +214,7 @@ public struct AppReleaseCheckResult: Hashable, Sendable {
         releaseTitle: String = "",
         htmlUrl: String = "https://github.com/petrosvassiliou/euroleague-courtside/releases",
         macDownloadUrl: String = "",
+        macZipUrl: String = "",
         isPreRelease: Bool = false,
         lastCheckedTime: String = "",
         errorMessage: String? = nil
@@ -222,6 +224,7 @@ public struct AppReleaseCheckResult: Hashable, Sendable {
         self.releaseTitle = releaseTitle
         self.htmlUrl = htmlUrl
         self.macDownloadUrl = macDownloadUrl
+        self.macZipUrl = macZipUrl
         self.isPreRelease = isPreRelease
         self.lastCheckedTime = lastCheckedTime
         self.errorMessage = errorMessage
@@ -232,8 +235,8 @@ public struct AppReleaseCheckResult: Hashable, Sendable {
 
 public enum CourtsideLiveEngine {
 
-    public static let currentVersionName = "2.0.0-beta.5"
-    public static let currentBuildNumber = 29
+    public static let currentVersionName = "2.0.0-beta.6"
+    public static let currentBuildNumber = 30
 
     /// Cloudflare 3-second cache-busting bucket (`&_t=`) matching Android's high-speed 5s ticker.
     public static func buildLiveApiUrl(
@@ -800,10 +803,11 @@ public enum CourtsideLiveEngine {
             return AppReleaseCheckResult(status: .error, lastCheckedTime: checkedAt, errorMessage: "Invalid release payload")
         }
 
+        let effectiveIncludePre = includePrereleases || currentVersion.contains("-")
         let candidates = releases.filter { rel in
             guard rel.draft != true else { return false }
             let isPre = (rel.prerelease == true) || ((rel.tag_name ?? "").contains("-"))
-            return includePrereleases || !isPre
+            return effectiveIncludePre || !isPre
         }
 
         guard let best = candidates.max(by: {
@@ -814,10 +818,12 @@ public enum CourtsideLiveEngine {
 
         let tag = best.tag_name ?? currentVersion
         let cleanLatest = tag.replacingOccurrences(of: "^[vV]", with: "", options: .regularExpression)
-        let macAsset = best.assets?.first {
+        let dmgAsset = best.assets?.first { ($0.name ?? "").lowercased().hasSuffix(".dmg") }
+        let zipAsset = best.assets?.first {
             let n = ($0.name ?? "").lowercased()
-            return n.hasSuffix(".dmg") || (n.contains("macos") && n.hasSuffix(".zip"))
-        } ?? best.assets?.first
+            return n.contains("macos") && n.hasSuffix(".zip")
+        }
+        let primaryMacAsset = dmgAsset ?? zipAsset ?? best.assets?.first
 
         if compareSemanticVersions(cleanLatest, currentVersion) > 0 {
             return AppReleaseCheckResult(
@@ -825,7 +831,8 @@ public enum CourtsideLiveEngine {
                 latestVersionName: cleanLatest,
                 releaseTitle: best.name ?? "EuroLeague Courtside \(tag)",
                 htmlUrl: best.html_url ?? "https://github.com/petrosvassiliou/euroleague-courtside/releases",
-                macDownloadUrl: macAsset?.browser_download_url ?? (best.html_url ?? ""),
+                macDownloadUrl: primaryMacAsset?.browser_download_url ?? (best.html_url ?? ""),
+                macZipUrl: zipAsset?.browser_download_url ?? "",
                 isPreRelease: (best.prerelease == true) || cleanLatest.contains("-"),
                 lastCheckedTime: checkedAt
             )
@@ -835,7 +842,8 @@ public enum CourtsideLiveEngine {
                 latestVersionName: currentVersion,
                 releaseTitle: best.name ?? "EuroLeague Courtside v\(currentVersion)",
                 htmlUrl: best.html_url ?? "https://github.com/petrosvassiliou/euroleague-courtside/releases",
-                macDownloadUrl: macAsset?.browser_download_url ?? "",
+                macDownloadUrl: primaryMacAsset?.browser_download_url ?? "",
+                macZipUrl: zipAsset?.browser_download_url ?? "",
                 isPreRelease: cleanLatest.contains("-"),
                 lastCheckedTime: checkedAt
             )

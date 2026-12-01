@@ -121,7 +121,37 @@ struct CourtsideMacTestsRunner {
             check(!s.navMyTeam.isEmpty && !s.menuBarTrackerTitle.isEmpty && !s.onboardingWelcomeTitle.isEmpty, "Missing localization for \(lang)")
         }
         check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0-beta.2", "v2.0.0-beta.1") > 0, "SemVer beta comparison failed")
-        check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0", "v2.0.0-beta.2") > 0, "SemVer final vs beta failed")
+        check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0-beta.6", "v2.0.0-beta.4") > 0, "SemVer beta.6 > beta.4 failed")
+        check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0", "v2.0.0-beta.6") > 0, "SemVer final vs beta failed")
+
+        let sampleReleasesJson = """
+        [
+          {
+            "tag_name": "v2.0.0-beta.6",
+            "name": "EuroLeague Courtside v2.0.0-beta.6",
+            "html_url": "https://github.com/petrosvassiliou/euroleague-courtside/releases/tag/v2.0.0-beta.6",
+            "draft": false,
+            "prerelease": true,
+            "assets": [
+              {
+                "name": "EuroLeague-Courtside-v2.0.0-beta.6-macOS.dmg",
+                "browser_download_url": "https://github.com/petrosvassiliou/euroleague-courtside/releases/download/v2.0.0-beta.6/EuroLeague-Courtside-v2.0.0-beta.6-macOS.dmg"
+              },
+              {
+                "name": "EuroLeague-Courtside-v2.0.0-beta.6-macOS.zip",
+                "browser_download_url": "https://github.com/petrosvassiliou/euroleague-courtside/releases/download/v2.0.0-beta.6/EuroLeague-Courtside-v2.0.0-beta.6-macOS.zip"
+              }
+            ]
+          }
+        ]
+        """.data(using: .utf8)!
+        let updEval = CourtsideLiveEngine.evaluateGitHubReleasesJson(
+            rawData: sampleReleasesJson,
+            currentVersion: "2.0.0-beta.4",
+            includePrereleases: false
+        )
+        check(updEval.status == .updateAvailable && updEval.latestVersionName == "2.0.0-beta.6", "Beta build must always detect newer beta")
+        check(updEval.macDownloadUrl.hasSuffix(".dmg") && updEval.macZipUrl.hasSuffix(".zip"), "Updater must resolve both .dmg and .zip URLs")
 
         print("✅ All 8 EuroLeague Courtside 2.0 macOS test suites PASSED (\(decoded.teams.count) clubs, \(decoded.players.count) players, \(decoded.games.count) games verified)!")
     }

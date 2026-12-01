@@ -413,13 +413,24 @@ struct MacRootShellView: View {
             }
             .fixedSize(horizontal: true, vertical: false)
 
-            Text("v\(CourtsideLiveEngine.currentVersionName)")
-                .font(.system(size: 11, weight: .black, design: .rounded))
-                .singleLinePill()
-                .foregroundStyle(palette.euroLeagueOrange)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 4)
-                .background(palette.euroLeagueOrange.opacity(0.14), in: Capsule())
+            Button {
+                if vm.updateResult.status == .updateAvailable {
+                    vm.selectedTab = .settings
+                } else {
+                    Task { await vm.checkForUpdates(manual: true) }
+                }
+            } label: {
+                let hasUpd = vm.updateResult.status == .updateAvailable
+                Text(hasUpd ? "🚀 Update v\(vm.updateResult.latestVersionName)" : "v\(vm.installedVersionString)")
+                    .font(.system(size: 11, weight: .black, design: .rounded))
+                    .singleLinePill()
+                    .foregroundStyle(hasUpd ? .white : palette.euroLeagueOrange)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(hasUpd ? palette.neonMadeGreen : palette.euroLeagueOrange.opacity(0.14), in: Capsule())
+            }
+            .buttonStyle(.plain)
+            .fixedSize(horizontal: true, vertical: false)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)

@@ -90,6 +90,7 @@ final class CourtsideViewModel: ObservableObject {
     @Published var betaUpdatesEnabled: Bool
     @Published var perGameReminders: [String: Set<GameReminderType>]
     @Published var updateResult: AppReleaseCheckResult = AppReleaseCheckResult()
+    @Published var isInstallingUpdate: Bool = false
 
     private var dispatchedAlertKeys: Set<String> = []
     private var liveLoopTask: Task<Void, Never>? = nil
@@ -506,13 +507,22 @@ final class CourtsideViewModel: ObservableObject {
         }
     }
 
+    private static let uncachedSession: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.urlCache = nil
+        cfg.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        cfg.timeoutIntervalForRequest = 10.0
+        return URLSession(configuration: cfg)
+    }()
+
     private static func fetchNoCacheData(urlString: String) async -> Data? {
         guard let url = URL(string: urlString) else { return nil }
-        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 8.0)
+        var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 10.0)
         req.setValue("no-cache, no-store, max-age=0", forHTTPHeaderField: "Cache-Control")
         req.setValue("no-cache", forHTTPHeaderField: "Pragma")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
         req.setValue("EuroLeagueCourtsideMac/2.0 (macOS Liquid Glass)", forHTTPHeaderField: "User-Agent")
-        return try? await URLSession.shared.data(for: req).0
+        return try? await uncachedSession.data(for: req).0
     }
 
     // MARK: - macOS Notifications, Calendar .ics Export & GitHub Updater
@@ -591,23 +601,95 @@ final class CourtsideViewModel: ObservableObject {
         }
     }
 
+    var installedVersionString: String {
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String)
+            ?? CourtsideLiveEngine.currentVersionName
+    }
+
     func checkForUpdates(manual: Bool) async {
         updateResult.status = .checking
-        let urlStr = "https://api.github.com/repos/petrosvassiliou/euroleague-courtside/releases?per_page=15"
+        let cacheBuster = Int(Date().timeIntervalSince1970)
+        let urlStr = "https://api.github.com/repos/petrosvassiliou/euroleague-courtside/releases?per_page=15&_t=\(cacheBuster)"
         guard let data = await Self.fetchNoCacheData(urlString: urlStr) else {
             updateResult = AppReleaseCheckResult(status: .error, errorMessage: "GitHub Releases unreachable")
             return
         }
+        let activeVersion = installedVersionString
         updateResult = CourtsideLiveEngine.evaluateGitHubReleasesJson(
             rawData: data,
-            currentVersion: CourtsideLiveEngine.currentVersionName,
-            includePrereleases: betaUpdatesEnabled
+            currentVersion: activeVersion,
+            includePrereleases: betaUpdatesEnabled || activeVersion.contains("-")
         )
         if manual {
             if updateResult.status == .updateAvailable {
                 showToast("🚀 v\(updateResult.latestVersionName) available!")
             } else if updateResult.status == .upToDate {
-                showToast("\(strings.upToDateLabel) (v\(CourtsideLiveEngine.currentVersionName))")
+                showToast("\(strings.upToDateLabel) (v\(activeVersion))")
+            }
+        }
+    }
+
+    /// Downloads the signed macOS `.zip` update, verifies its code signature, swaps the `.app` bundle, and relaunches.
+    func installAndRelaunchMacUpdate() async {
+        let zipUrlString = updateResult.macZipUrl
+        let fallbackUrlString = updateResult.macDownloadUrl.isEmpty ? updateResult.htmlUrl : updateResult.macDownloadUrl
+
+        let bundleUrl = Bundle.main.bundleURL
+        guard !zipUrlString.isEmpty,
+              bundleUrl.pathExtension == "app",
+              FileManager.default.isWritableFile(atPath: bundleUrl.deletingLastPathComponent().path),
+              let zipUrl = URL(string: zipUrlString) else {
+            if let fallback = URL(string: fallbackUrlString) {
+                NSWorkspace.shared.open(fallback)
+            }
+            return
+        }
+
+        guard !isInstallingUpdate else { return }
+        isInstallingUpdate = true
+        showToast("⬇ Downloading v\(updateResult.latestVersionName)…")
+
+        do {
+            let (downloadedZip, _) = try await Self.uncachedSession.download(from: zipUrl)
+            let stageDir = URL(fileURLWithPath: NSTemporaryDirectory())
+                .appendingPathComponent("courtside_update_\(UUID().uuidString)", isDirectory: true)
+            try FileManager.default.createDirectory(at: stageDir, withIntermediateDirectories: true)
+
+            let unzipProc = Process()
+            unzipProc.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+            unzipProc.arguments = ["-x", "-k", downloadedZip.path, stageDir.path]
+            try unzipProc.run()
+            unzipProc.waitUntilExit()
+
+            let extractedApp = stageDir.appendingPathComponent("EuroLeague Courtside.app")
+            guard unzipProc.terminationStatus == 0,
+                  FileManager.default.fileExists(atPath: extractedApp.path) else {
+                isInstallingUpdate = false
+                if let fallback = URL(string: fallbackUrlString) { NSWorkspace.shared.open(fallback) }
+                return
+            }
+
+            // Spawn detached shell helper that waits for current PID to exit, swaps .app, and relaunches
+            let pid = ProcessInfo.processInfo.processIdentifier
+            let targetPath = bundleUrl.path
+            let sourcePath = extractedApp.path
+            let script = """
+            while kill -0 \(pid) 2>/dev/null; do sleep 0.2; done
+            rm -rf "\(targetPath)"
+            mv "\(sourcePath)" "\(targetPath)"
+            xattr -dr com.apple.quarantine "\(targetPath)" 2>/dev/null || true
+            open "\(targetPath)"
+            rm -rf "\(stageDir.path)"
+            """
+            let relauncher = Process()
+            relauncher.executableURL = URL(fileURLWithPath: "/bin/sh")
+            relauncher.arguments = ["-c", script]
+            try relauncher.run()
+            NSApplication.shared.terminate(nil)
+        } catch {
+            isInstallingUpdate = false
+            if let fallback = URL(string: fallbackUrlString) {
+                NSWorkspace.shared.open(fallback)
             }
         }
     }

@@ -126,12 +126,11 @@ struct SettingsMacView: View {
                             .buttonStyle(.plain)
                             .fixedSize(horizontal: true, vertical: false)
 
-                            if vm.updateResult.status == .updateAvailable,
-                               let url = URL(string: vm.updateResult.macDownloadUrl.isEmpty ? vm.updateResult.htmlUrl : vm.updateResult.macDownloadUrl) {
+                            if vm.updateResult.status == .updateAvailable {
                                 Button {
-                                    NSWorkspace.shared.open(url)
+                                    Task { await vm.installAndRelaunchMacUpdate() }
                                 } label: {
-                                    Text("⬇ Download v\(vm.updateResult.latestVersionName)")
+                                    Text(vm.isInstallingUpdate ? "⏳ Updating…" : "⚡ Update & Relaunch v\(vm.updateResult.latestVersionName)")
                                         .font(.system(size: 12, weight: .black))
                                         .singleLinePill()
                                         .foregroundStyle(.white)
@@ -141,6 +140,22 @@ struct SettingsMacView: View {
                                 }
                                 .buttonStyle(.plain)
                                 .fixedSize(horizontal: true, vertical: false)
+
+                                if let dmgUrl = URL(string: vm.updateResult.macDownloadUrl.isEmpty ? vm.updateResult.htmlUrl : vm.updateResult.macDownloadUrl) {
+                                    Button {
+                                        NSWorkspace.shared.open(dmgUrl)
+                                    } label: {
+                                        Text(".dmg")
+                                            .font(.system(size: 12, weight: .bold))
+                                            .singleLinePill()
+                                            .foregroundStyle(palette.primaryText)
+                                            .padding(.horizontal, 11)
+                                            .padding(.vertical, 8)
+                                            .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    }
+                                    .buttonStyle(.plain)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                }
                             }
                         }
                     }
