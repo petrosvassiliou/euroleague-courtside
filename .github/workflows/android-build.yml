@@ -57,17 +57,19 @@ jobs:
       - name: Prepare Optional Secret Signing Keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          SECRET_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
         run: |
           if [ -n "${KEYSTORE_BASE64:-}" ]; then
             echo "${KEYSTORE_BASE64}" | base64 --decode > app/ci-release-keystore.jks
             echo "KEYSTORE_FILE=ci-release-keystore.jks" >> "$GITHUB_ENV"
           fi
+          if [ -n "${SECRET_KS_PASS:-}" ]; then echo "KEYSTORE_PASSWORD=${SECRET_KS_PASS}" >> "$GITHUB_ENV"; fi
+          if [ -n "${SECRET_KEY_ALIAS:-}" ]; then echo "KEY_ALIAS=${SECRET_KEY_ALIAS}" >> "$GITHUB_ENV"; fi
+          if [ -n "${SECRET_KEY_PASS:-}" ]; then echo "KEY_PASSWORD=${SECRET_KEY_PASS}" >> "$GITHUB_ENV"; fi
 
       - name: Assemble Signed Release APK, Google Play App Bundle (.aab) & Debug APK
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           gradle assembleRelease assembleDebug bundleRelease
           cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release/EuroLeague-Courtside-v${{ steps.version.outputs.version_name }}.apk"
@@ -101,20 +103,20 @@ jobs:
           VER_CODE: ${{ steps.version.outputs.version_code }}
         run: |
           if [[ "${VER_NAME}" == *-* ]]; then
-            TITLE="EuroLeague Courtside ${TAG} (Build ${VER_CODE} — Beta Pre-Release Signed APK & AAB)"
-            NOTES="🧪 **Beta Pre-Release (\`EuroLeague-Courtside-${TAG}.apk\` & \`.aab\`, Build \`${VER_CODE}\`)** zum Vorab-Testen vor dem stabilen Rollout: **Sperrbildschirm Live-Game-Tracker** (\`ForegroundService\` gegen Android-Doze-Verzögerungen), **vollständiges Offline-Gamecast-Caching in Room v2** (Boxscores, Shot-Charts, Play-by-Play & Kader), **Erststart-Onboarding** (Club-, Theme- & Alarm-Setup), **Android 13+ Monochrome Themed Icon** sowie signiertes **Google Play App Bundle (\`.aab\`)** in allen 6 Sprachen (\`EN\`, \`DE\`, \`FR\`, \`IT\`, \`ES\`, \`EL\`)."
+            TITLE="EuroLeague Courtside ${TAG} (Build ${VER_CODE} — Beta Pre-Release • Android APK/AAB & macOS Liquid Glass DMG)"
+            NOTES="🧪 **Beta Pre-Release (\`${TAG}\`, Build \`${VER_CODE}\`)** für **Android (\`.apk\` & \`.aab\`)** und **macOS Liquid Glass (\`.dmg\` & \`.zip\`)**: **macOS 2.0 Liquid Glass App** inkl. Menüleisten-Live-Ticker & voller Funktionsparität, **Android Sperrbildschirm Live-Game-Tracker**, **vollständiges Offline-Gamecast-Caching (Room v2 / JSON v2)**, **Erststart-Onboarding**, **Android 13+ Monochrome Icon** sowie alle 6 Sprachen (\`EN\`, \`DE\`, \`FR\`, \`IT\`, \`ES\`, \`EL\`)."
             if gh release view "${TAG}" >/dev/null 2>&1; then
               gh release edit "${TAG}" --title "${TITLE}" --notes "${NOTES}" --prerelease
             else
-              gh release create "${TAG}" --title "${TITLE}" --notes "${NOTES}" --prerelease
+              gh release create "${TAG}" --title "${TITLE}" --notes "${NOTES}" --prerelease || gh release edit "${TAG}" --title "${TITLE}" --notes "${NOTES}" --prerelease
             fi
           else
-            TITLE="EuroLeague Courtside ${TAG} (Build ${VER_CODE} — Official Signed Release APK & AAB)"
-            NOTES="🏀 **EuroLeague Courtside ${TAG} (\`EuroLeague-Courtside-${TAG}.apk\` & \`.aab\`, Build \`${VER_CODE}\`)** — Offizielles signiertes Release mit **Sperrbildschirm Live-Game-Tracker**, **vollständigem Offline-Gamecast-Caching (Room v2)**, **Erststart-Onboarding**, **Daylight Light Mode (Standard) & Courtside Dark Mode**, **5s High-Speed Live-Ticker**, **spielspezifischen Erinnerungen** (\`Q1\`, \`Halbzeit\`, \`Q3\`, \`Crunch-Time\`, \`Endergebnis\`), **Android 13+ Monochrome Icon** sowie Play-Protect-konformem **Stable/Beta In-App-Updater** in allen 6 Sprachen (\`EN\`, \`DE\`, \`FR\`, \`IT\`, \`ES\`, \`EL\`)."
+            TITLE="EuroLeague Courtside ${TAG} (Build ${VER_CODE} — Official Release • Android APK/AAB & macOS Liquid Glass DMG)"
+            NOTES="🏀 **EuroLeague Courtside ${TAG} (Build \`${VER_CODE}\`)** — Offizielles Release für **Android (\`.apk\` & \`.aab\`)** und **macOS Liquid Glass (\`.dmg\` & \`.zip\`)** mit **Daylight & Obsidian Liquid Glass**, **Menüleisten- & Sperrbildschirm-Live-Ticker**, **Offline-Gamecast-Caching**, **Erststart-Onboarding**, **5s High-Speed Live-Ticker**, **spielspezifischen Erinnerungen** (\`Q1\`, \`Halbzeit\`, \`Q3\`, \`Crunch-Time\`, \`Endergebnis\`) in allen 6 Sprachen (\`EN\`, \`DE\`, \`FR\`, \`IT\`, \`ES\`, \`EL\`)."
             if gh release view "${TAG}" >/dev/null 2>&1; then
               gh release edit "${TAG}" --title "${TITLE}" --notes "${NOTES}" --latest
             else
-              gh release create "${TAG}" --title "${TITLE}" --notes "${NOTES}" --latest
+              gh release create "${TAG}" --title "${TITLE}" --notes "${NOTES}" --latest || gh release edit "${TAG}" --title "${TITLE}" --notes "${NOTES}" --latest
             fi
           fi
           gh release upload "${TAG}" "app/build/outputs/apk/release/EuroLeague-Courtside-${TAG}.apk" --clobber
@@ -123,7 +125,6 @@ jobs:
           gh release upload "${TAG}" app/src/main/assets/euroleague_live_snapshot.json --clobber
 
   macos-liquid-glass-build:
-    needs: build-and-test
     runs-on: macos-15
     permissions:
       contents: write
@@ -157,6 +158,15 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: v${{ steps.version.outputs.version_name }}
+          VER_NAME: ${{ steps.version.outputs.version_name }}
+          VER_CODE: ${{ steps.version.outputs.version_code }}
         run: |
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            if [[ "${VER_NAME}" == *-* ]]; then
+              gh release create "${TAG}" --title "EuroLeague Courtside ${TAG} (Build ${VER_CODE} — Beta Pre-Release • Android & macOS Liquid Glass)" --notes "Beta Pre-Release ${TAG} (Android APK/AAB + macOS Liquid Glass DMG/ZIP)" --prerelease || true
+            else
+              gh release create "${TAG}" --title "EuroLeague Courtside ${TAG} (Build ${VER_CODE} — Official Release • Android & macOS Liquid Glass)" --notes "Official Release ${TAG} (Android APK/AAB + macOS Liquid Glass DMG/ZIP)" --latest || true
+            fi
+          fi
           gh release upload "${TAG}" "macos/dist/EuroLeague-Courtside-${TAG}-macOS.dmg" --clobber
           gh release upload "${TAG}" "macos/dist/EuroLeague-Courtside-${TAG}-macOS.zip" --clobber
