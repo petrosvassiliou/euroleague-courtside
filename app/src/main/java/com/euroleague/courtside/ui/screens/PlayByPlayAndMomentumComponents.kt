@@ -496,9 +496,7 @@ internal fun PlayByPlayEventRow(
                         text = "$numPrefix${event.playerName}",
                         color = CourtsideDesignTokens.PrimaryText,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
                 Text(

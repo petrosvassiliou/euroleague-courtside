@@ -189,20 +189,21 @@ struct StandingsMacView: View {
                     .font(.system(size: 16, weight: .black, design: .rounded))
                     .foregroundStyle(palette.primaryText)
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 10)], spacing: 10) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 315), spacing: 10)], spacing: 10) {
                     ForEach(clubPlayers) { p in
                         HStack(spacing: 10) {
                             PlayerHeadshotAvatar(playerName: p.name, headshotUrl: p.headshotUrl, clubColorHex: team.primaryColorHex, size: 42)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("#\(p.number) \(p.name)")
-                                    .font(.system(size: 12, weight: .bold))
+                                    .font(.system(size: 12.5, weight: .bold))
                                     .foregroundStyle(palette.primaryText)
-                                    .lineLimit(1)
+                                    .fixedSize(horizontal: false, vertical: true)
                                 Text(String(format: "%.1f PTS • %.1f REB • %.1f AST • %.1f PIR", p.ppg, p.rpg, p.apg, p.pir))
                                     .font(.system(size: 10, weight: .semibold))
                                     .foregroundStyle(palette.secondaryText)
                             }
-                            Spacer()
+                            .layoutPriority(1)
+                            Spacer(minLength: 4)
                         }
                         .padding(10)
                         .liquidGlassCard(cornerRadius: 12, interactive: true)
@@ -311,7 +312,7 @@ struct AnalyticsMacView: View {
                         .fixedSize(horizontal: true, vertical: false)
                     }
 
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 10)], spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 320), spacing: 12)], spacing: 12) {
                         ForEach(Array(topPlayers.enumerated()), id: \.element.id) { (idx, p) in
                             let club = vm.standings.first { CourtsideAnalytics.canonicalClubId($0.id) == CourtsideAnalytics.canonicalClubId(p.teamId) }
                             let valStr: String = {
@@ -326,7 +327,9 @@ struct AnalyticsMacView: View {
                                 Text("#\(idx + 1)")
                                     .font(.system(size: 12, weight: .black, design: .rounded))
                                     .foregroundStyle(palette.euroLeagueOrange)
-                                    .frame(width: 24)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
+                                    .frame(minWidth: 28, alignment: .leading)
                                 PlayerHeadshotAvatar(
                                     playerName: p.name,
                                     headshotUrl: p.headshotUrl,
@@ -335,19 +338,22 @@ struct AnalyticsMacView: View {
                                 )
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(p.name)
-                                        .font(.system(size: 12, weight: .bold))
+                                        .font(.system(size: 12.5, weight: .bold))
                                         .foregroundStyle(palette.primaryText)
-                                        .lineLimit(1)
+                                        .fixedSize(horizontal: false, vertical: true)
                                     Text("\(club?.code ?? p.teamId) • \(p.position)")
                                         .font(.system(size: 10, weight: .semibold))
                                         .foregroundStyle(palette.mutedText)
                                 }
-                                Spacer()
+                                .layoutPriority(1)
+                                Spacer(minLength: 6)
                                 Text(valStr)
                                     .font(.system(size: 13, weight: .black, design: .rounded))
                                     .foregroundStyle(palette.neonMadeGreen)
+                                    .lineLimit(1)
+                                    .fixedSize(horizontal: true, vertical: false)
                             }
-                            .padding(10)
+                            .padding(11)
                             .liquidGlassCard(cornerRadius: 13, interactive: true)
                             .onTapGesture {
                                 vm.selectedPlayerProfile = p

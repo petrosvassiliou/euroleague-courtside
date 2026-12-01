@@ -136,18 +136,38 @@ def extract_rows(payload):
     return []
 
 
+UPPERCASE_NAME_TOKENS = {"TJ", "DJ", "PJ", "CJ", "RJ", "AJ", "JT", "JJ", "KC", "KJ", "JR", "SR", "II", "III", "IV"}
+
+
+def _smart_title_word(word: str) -> str:
+    if "-" in word:
+        return "-".join(_smart_title_word(seg) for seg in word.split("-"))
+    up = word.upper().rstrip(".")
+    if up in ("JR", "SR"):
+        return f"{up.title()}."
+    if up in UPPERCASE_NAME_TOKENS:
+        return up
+    return word.capitalize()
+
+
+def _smart_title_name(text: str) -> str:
+    cleaned = text.replace(" , ", " ").strip()
+    return " ".join(_smart_title_word(w) for w in cleaned.split() if w)
+
+
 def format_person_name(raw_name: str, passport_name: str = "", passport_surname: str = "") -> str:
+    raw = (raw_name or "").strip()
+    if raw:
+        if "," in raw:
+            parts = [p.strip() for p in raw.split(",", 1)]
+            clean_given = parts[1].split(",", 1)[0].strip()
+            return _smart_title_name(f"{clean_given} {parts[0]}")
+        return _smart_title_name(raw)
     if passport_name and passport_surname:
         clean_given = passport_name.split(",", 1)[0].strip()
         clean_surname = passport_surname.split(",", 1)[0].strip()
-        return " ".join(f"{clean_given} {clean_surname}".title().split())
-    if not raw_name:
-        return "Unknown Player"
-    if "," in raw_name:
-        parts = [p.strip() for p in raw_name.split(",", 1)]
-        clean_given = parts[1].split(",", 1)[0].strip()
-        return " ".join(f"{clean_given} {parts[0]}".title().split())
-    return " ".join(raw_name.strip().title().split())
+        return _smart_title_name(f"{clean_given} {clean_surname}")
+    return "Unknown Player"
 
 
 def map_position(pos_name: str, pos_code=None) -> str:

@@ -210,9 +210,7 @@ internal fun PlayerProfileDialog(
                                     text = player.name,
                                     color = CourtsideDesignTokens.PrimaryText,
                                     fontWeight = FontWeight.ExtraBold,
-                                    fontSize = if (isCompact) 18.sp else 21.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    fontSize = if (isCompact) 18.sp else 21.sp
                                 )
                                 val injColor = when (player.injuryStatus) {
                                     InjuryStatus.FIT -> CourtsideDesignTokens.NeonMadeGreen

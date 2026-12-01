@@ -335,6 +335,7 @@ struct PlayerScoutingSheet: View {
                     Text(player.name)
                         .font(.system(size: 22, weight: .black, design: .rounded))
                         .foregroundStyle(palette.primaryText)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("\(player.heightCm) cm • \(player.nationality) • \(vm.strings.localizedInjuryLabel(player.injuryStatus))")
                         .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(palette.neonMadeGreen)

@@ -2064,22 +2064,45 @@ class EuroLeagueOfflineFirstRepository @Inject constructor(
         }
     }
 
+    private val uppercasePlayerInitials = setOf(
+        "TJ", "DJ", "PJ", "CJ", "RJ", "AJ", "JT", "JJ", "KC", "KJ", "II", "III", "IV"
+    )
+
+    private fun smartTitleToken(token: String): String {
+        if ("-" in token) {
+            return token.split("-").joinToString("-") { smartTitleToken(it) }
+        }
+        val cleanUpper = token.uppercase().trimEnd('.')
+        if (cleanUpper == "JR" || cleanUpper == "SR") {
+            return "${cleanUpper.lowercase().replaceFirstChar(Char::uppercase)}."
+        }
+        if (cleanUpper in uppercasePlayerInitials) return cleanUpper
+        return token.lowercase().replaceFirstChar(Char::uppercase)
+    }
+
+    private fun smartTitlePlayerName(text: String): String =
+        text.replace(" , ", " ")
+            .trim()
+            .split(Regex("\\s+"))
+            .filter { it.isNotBlank() }
+            .joinToString(" ") { smartTitleToken(it) }
+
     private fun formatPlayerDisplayName(person: EuroLeaguePersonDetailDto): String {
+        val raw = person.name.trim()
+        if (raw.isNotEmpty()) {
+            if ("," in raw) {
+                val parts = raw.split(",", limit = 2).map { it.trim() }
+                val firstPart = parts[1].substringBefore(",").trim()
+                return smartTitlePlayerName("$firstPart ${parts[0]}")
+            }
+            return smartTitlePlayerName(raw)
+        }
         val given = person.passportName?.substringBefore(",")?.trim().orEmpty()
         val surname = person.passportSurname?.substringBefore(",")?.trim().orEmpty()
         if (given.isNotEmpty() && surname.isNotEmpty()) {
-            return "$given $surname".lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
-                .joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+            return smartTitlePlayerName("$given $surname")
         }
-        val raw = person.name.trim()
-        if ("," in raw) {
-            val parts = raw.split(",", limit = 2).map { it.trim() }
-            val firstPart = parts[1].substringBefore(",").trim()
-            return "$firstPart ${parts[0]}".lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
-                .joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
-        }
-        return raw.lowercase().split(Regex("\\s+")).filter { it.isNotBlank() }
-            .joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+        return "Unknown Player"
     }
 
     private fun matchPlayerInjury(

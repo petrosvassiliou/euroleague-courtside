@@ -726,7 +726,7 @@ internal fun SeasonLeadersAndComparisonScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Row(
-                                    modifier = Modifier.weight(2.7f).padding(end = 4.dp),
+                                    modifier = Modifier.weight(3.1f).padding(end = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
@@ -747,9 +747,7 @@ internal fun SeasonLeadersAndComparisonScreen(
                                         text = p.name,
                                         color = CourtsideDesignTokens.PrimaryText,
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                                 Text("${p.ppg}", Modifier.weight(0.95f), color = CourtsideDesignTokens.SecondaryText, fontSize = 11.sp, textAlign = TextAlign.Center, maxLines = 1)
@@ -1146,27 +1144,28 @@ internal fun SeasonLeadersAndComparisonScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
-                            modifier = Modifier.weight(2.6f),
+                            modifier = Modifier.weight(3.1f).padding(end = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = "${idx + 1}.",
                                 color = CourtsideDesignTokens.MutedText,
-                                fontSize = 11.sp
+                                fontSize = 11.sp,
+                                maxLines = 1
                             )
                             Text(
                                 text = p.teamId,
                                 color = teamColor,
                                 fontWeight = FontWeight.ExtraBold,
-                                fontSize = 11.sp
+                                fontSize = 11.sp,
+                                maxLines = 1
                             )
                             Text(
                                 text = p.name,
                                 color = CourtsideDesignTokens.PrimaryText,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1
+                                fontWeight = FontWeight.Medium
                             )
                         }
                         Text("PPG ${p.ppg}", Modifier.weight(1f), color = CourtsideDesignTokens.SecondaryText, fontSize = 11.sp, textAlign = TextAlign.Center)

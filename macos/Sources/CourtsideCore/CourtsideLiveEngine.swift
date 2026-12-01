@@ -272,8 +272,8 @@ public struct WidgetSharedSnapshot: Codable, Sendable {
 
 public enum CourtsideLiveEngine {
 
-    public static let currentVersionName = "2.0.0"
-    public static let currentBuildNumber = 38
+    public static let currentVersionName = "2.0.1"
+    public static let currentBuildNumber = 39
 
     /// Resolves the real user home directory via `getpwuid(getuid())` so both the main macOS app
     /// and the sandboxed `EuroLeagueCourtsideWidget.appex` (`WidgetKit`) share the exact same snapshot file.
@@ -956,20 +956,39 @@ public enum CourtsideLiveEngine {
         }
     }
 
-    private static func formatCommaLastFirstName(_ raw: String?) -> String {
+    private static let uppercaseInitialTokens: Set<String> = [
+        "TJ", "DJ", "PJ", "CJ", "RJ", "AJ", "JT", "JJ", "KC", "KJ", "II", "III", "IV"
+    ]
+
+    private static func smartTitleWord(_ word: Substring) -> String {
+        let str = String(word)
+        if str.contains("-") {
+            return str.split(separator: "-").map { smartTitleWord($0) }.joined(separator: "-")
+        }
+        let cleanUp = str.uppercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+        if cleanUp == "JR" || cleanUp == "SR" {
+            return cleanUp.prefix(1) + cleanUp.dropFirst().lowercased() + "."
+        }
+        if uppercaseInitialTokens.contains(cleanUp) {
+            return cleanUp
+        }
+        return str.prefix(1).uppercased() + str.dropFirst().lowercased()
+    }
+
+    public static func formatCommaLastFirstName(_ raw: String?) -> String {
         let trimmed = (raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return "" }
         let ordered: String
         if trimmed.contains(",") {
             let parts = trimmed.split(separator: ",", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-            ordered = parts.count == 2 ? "\(parts[1]) \(parts[0])" : trimmed
+            let given = parts.count == 2 ? (parts[1].split(separator: ",", maxSplits: 1).first.map(String.init) ?? parts[1]) : ""
+            ordered = parts.count == 2 ? "\(given) \(parts[0])" : trimmed
         } else {
             ordered = trimmed
         }
         let titled = ordered
-            .lowercased()
             .split(separator: " ")
-            .map { $0.prefix(1).uppercased() + $0.dropFirst() }
+            .map { smartTitleWord($0) }
             .joined(separator: " ")
         return CourtsideAnalytics.cleanPlayerDisplayName(titled)
     }

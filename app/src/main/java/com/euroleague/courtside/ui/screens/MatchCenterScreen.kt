@@ -1597,12 +1597,10 @@ private fun MatchDetailPane(
                             ) {
                                 Text(
                                     text = "${index + 1}. #${row.jerseyNumber} ${row.playerName}",
-                                    modifier = Modifier.weight(2.7f),
+                                    modifier = Modifier.weight(3.1f).padding(end = 4.dp),
                                     color = CourtsideDesignTokens.SecondaryText,
                                     fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    fontWeight = FontWeight.Medium
                                 )
                                 StatValueCell(row.points.toString(), Modifier.weight(1f))
                                 StatValueCell(row.totalRebounds.toString(), Modifier.weight(1f))
@@ -2224,12 +2222,10 @@ private fun SortableBoxscoreTable(
                 ) {
                     Text(
                         text = "${index + 1}. #${row.jerseyNumber} ${row.playerName}",
-                        modifier = Modifier.weight(2.8f),
+                        modifier = Modifier.weight(3.2f).padding(end = 4.dp),
                         color = CourtsideDesignTokens.SecondaryText,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        fontWeight = FontWeight.Medium
                     )
                     StatValueCell(row.points.toString(), Modifier.weight(1f))
                     StatValueCell(row.totalRebounds.toString(), Modifier.weight(1f))

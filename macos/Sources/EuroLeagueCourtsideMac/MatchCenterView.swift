@@ -794,9 +794,10 @@ struct MatchCenterView: View {
                     TableColumn("Player") { r in
                         Text(r.playerName)
                             .font(.system(size: 12, weight: .bold))
-                            .lineLimit(1)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .help(r.playerName)
                     }
-                    .width(min: 130, ideal: 175)
+                    .width(min: 205, ideal: 245, max: 360)
 
                     TableColumn("MIN") { r in
                         Text(r.minutes)

@@ -441,7 +441,13 @@ final class CourtsideViewModel: ObservableObject {
             }
             merged.append(contentsOf: cached.games.filter { !baseIds.contains($0.id) })
             self.games = merged
-            if !cached.players.isEmpty { self.players = cached.players }
+            if self.players.isEmpty && !cached.players.isEmpty {
+                self.players = cached.players
+            } else if !cached.players.isEmpty {
+                // Keep official display names & updated injuries from the bundled snapshot while preserving any extra cached players
+                let bundledIds = Set(self.players.map(\.id))
+                self.players.append(contentsOf: cached.players.filter { !bundledIds.contains($0.id) })
+            }
             self.teams = CourtsideAnalytics.recomputeAndSortStandings(
                 teams: cached.teams.isEmpty ? self.teams : cached.teams,
                 games: merged

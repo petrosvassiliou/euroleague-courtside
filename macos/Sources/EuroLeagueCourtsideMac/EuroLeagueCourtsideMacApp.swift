@@ -283,10 +283,40 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
                 vm.selectedRound = vm.activeRound
                 vm.ensureSelectedGameInRound()
                 try? await Task.sleep(nanoseconds: 250_000_000)
-                let mainWin = NSApplication.shared.windows.first(where: { $0.frame.width >= 950 && $0.isVisible })
-                if let view = mainWin?.contentView,
-                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-                    view.cacheDisplay(in: view.bounds, to: rep)
+                let host = NSHostingView(
+                    rootView: AnalyticsMacView(vm: vm)
+                        .environment(\.glassPalette, vm.palette)
+                        .frame(width: 1020, height: 620)
+                        .background(vm.themeMode.isLight ? Color(hex: 0xFFF4F6FB) : Color(hex: 0xFF0E1017))
+                )
+                host.frame = NSRect(x: 0, y: 0, width: 1020, height: 620)
+                host.layoutSubtreeIfNeeded()
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
+                    if let png = rep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: outPath), options: .atomic)
+                    }
+                }
+                vm.selectLanguage(savedLang)
+            }
+
+            if let idx = CommandLine.arguments.firstIndex(of: "--capture-analytics-el"),
+               idx + 1 < CommandLine.arguments.count {
+                let outPath = CommandLine.arguments[idx + 1]
+                let savedLang = vm.language
+                vm.selectLanguage(.el)
+                vm.selectedTab = .analytics
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                let host = NSHostingView(
+                    rootView: AnalyticsMacView(vm: vm)
+                        .environment(\.glassPalette, vm.palette)
+                        .frame(width: 1020, height: 620)
+                        .background(vm.themeMode.isLight ? Color(hex: 0xFFF4F6FB) : Color(hex: 0xFF0E1017))
+                )
+                host.frame = NSRect(x: 0, y: 0, width: 1020, height: 620)
+                host.layoutSubtreeIfNeeded()
+                if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                    host.cacheDisplay(in: host.bounds, to: rep)
                     if let png = rep.representation(using: .png, properties: [:]) {
                         try? png.write(to: URL(fileURLWithPath: outPath), options: .atomic)
                     }

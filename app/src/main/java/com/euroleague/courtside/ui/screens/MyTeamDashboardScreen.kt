@@ -568,14 +568,12 @@ internal fun MyTeamDashboardScreen(
                                     .padding(vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Column(modifier = Modifier.weight(2.6f).padding(end = 4.dp)) {
+                                Column(modifier = Modifier.weight(3.0f).padding(end = 4.dp)) {
                                     Text(
                                         text = "${idx + 1}. #${p.number} ${p.name}",
                                         color = CourtsideDesignTokens.PrimaryText,
                                         fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        fontWeight = FontWeight.Medium
                                     )
                                     val injColor = when (p.injuryStatus) {
                                         InjuryStatus.FIT -> CourtsideDesignTokens.NeonMadeGreen

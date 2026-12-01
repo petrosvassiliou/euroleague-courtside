@@ -114,7 +114,7 @@ struct MyTeamHubView: View {
                         .fixedSize(horizontal: true, vertical: false)
                     }
 
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 315), spacing: 12)], spacing: 12) {
                         ForEach(clubRoster) { player in
                             rosterPlayerCard(player)
                         }
@@ -328,14 +328,16 @@ struct MyTeamHubView: View {
             )
 
             VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text("#\(player.number)")
                         .font(.system(size: 11, weight: .black, design: .rounded))
                         .foregroundStyle(palette.euroLeagueOrange)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                     Text(player.name)
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(palette.primaryText)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 Text("\(player.position) • \(player.heightCm) cm • \(player.nationality)")
