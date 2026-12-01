@@ -37,73 +37,26 @@ struct MatchCenterView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            // Top Matchday Controls Strip
-            HStack(spacing: 10) {
-                Button {
-                    vm.selectedRound = max(1, vm.selectedRound - 1)
-                    vm.ensureSelectedGameInRound()
-                } label: {
-                    Image(systemName: "chevron.left")
-                        .font(.system(size: 12, weight: .bold))
-                        .padding(8)
-                        .background(palette.pillSurface, in: Circle())
+            // Top Matchday Controls Strip (Adaptive via ViewThatFits so pills never wrap mid-word)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    roundSelectorControls
+                    filterPillsRow
+                    searchBoxField
+                    Spacer(minLength: 8)
+                    liveSyncActionButton
                 }
-                .buttonStyle(.plain)
 
-                Picker("", selection: $vm.selectedRound) {
-                    ForEach(1...38, id: \.self) { rnd in
-                        Text("\(vm.strings.roundPrefix) \(rnd)").tag(rnd)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 10) {
+                        roundSelectorControls
+                        filterPillsRow
+                        Spacer(minLength: 8)
+                        liveSyncActionButton
                     }
+                    searchBoxField
+                        .frame(maxWidth: 320)
                 }
-                .labelsHidden()
-                .frame(width: 135)
-                .onChange(of: vm.selectedRound) { _, _ in
-                    vm.ensureSelectedGameInRound()
-                }
-
-                Button {
-                    vm.selectedRound = min(38, vm.selectedRound + 1)
-                    vm.ensureSelectedGameInRound()
-                } label: {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .bold))
-                        .padding(8)
-                        .background(palette.pillSurface, in: Circle())
-                }
-                .buttonStyle(.plain)
-
-                HStack(spacing: 6) {
-                    filterModePill(0, title: vm.strings.filterAllGames)
-                    filterModePill(1, title: vm.strings.filterFavorites)
-                    filterModePill(2, title: vm.strings.filterLiveOnly)
-                }
-
-                TextField(vm.strings.searchPlaceholder, text: $vm.matchSearchQuery)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                    .frame(maxWidth: 220)
-
-                Spacer()
-
-                Button {
-                    Task { await vm.triggerLiveSync(silent: false) }
-                } label: {
-                    HStack(spacing: 6) {
-                        if vm.isSyncing {
-                            ProgressView().controlSize(.small)
-                        }
-                        Text(vm.strings.liveSyncButton)
-                            .font(.system(size: 12, weight: .black, design: .rounded))
-                    }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 7)
-                    .background(palette.euroLeagueOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
             }
             .padding(.horizontal, 18)
             .padding(.top, 14)
@@ -145,6 +98,86 @@ struct MatchCenterView: View {
         }
     }
 
+    private var roundSelectorControls: some View {
+        HStack(spacing: 8) {
+            Button {
+                vm.selectedRound = max(1, vm.selectedRound - 1)
+                vm.ensureSelectedGameInRound()
+            } label: {
+                Image(systemName: "chevron.left")
+                    .font(.system(size: 12, weight: .bold))
+                    .padding(8)
+                    .background(palette.pillSurface, in: Circle())
+            }
+            .buttonStyle(.plain)
+
+            Picker("", selection: $vm.selectedRound) {
+                ForEach(1...38, id: \.self) { rnd in
+                    Text("\(vm.strings.roundPrefix) \(rnd)").tag(rnd)
+                }
+            }
+            .labelsHidden()
+            .frame(minWidth: 148, idealWidth: 162, maxWidth: 175)
+            .fixedSize(horizontal: true, vertical: false)
+            .onChange(of: vm.selectedRound) { _, _ in
+                vm.ensureSelectedGameInRound()
+            }
+
+            Button {
+                vm.selectedRound = min(38, vm.selectedRound + 1)
+                vm.ensureSelectedGameInRound()
+            } label: {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .padding(8)
+                    .background(palette.pillSurface, in: Circle())
+            }
+            .buttonStyle(.plain)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var filterPillsRow: some View {
+        HStack(spacing: 6) {
+            filterModePill(0, title: vm.strings.filterAllGames)
+            filterModePill(1, title: vm.strings.filterFavorites)
+            filterModePill(2, title: vm.strings.filterLiveOnly)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var searchBoxField: some View {
+        TextField(vm.strings.searchPlaceholder, text: $vm.matchSearchQuery)
+            .textFieldStyle(.plain)
+            .font(.system(size: 12))
+            .lineLimit(1)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .frame(minWidth: 150, maxWidth: 230)
+    }
+
+    private var liveSyncActionButton: some View {
+        Button {
+            Task { await vm.triggerLiveSync(silent: false) }
+        } label: {
+            HStack(spacing: 6) {
+                if vm.isSyncing {
+                    ProgressView().controlSize(.small)
+                }
+                Text(vm.strings.liveSyncButton)
+                    .font(.system(size: 12, weight: .black, design: .rounded))
+                    .singleLinePill()
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 7)
+            .background(palette.euroLeagueOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
     private func filterModePill(_ mode: Int, title: String) -> some View {
         let active = vm.matchFilterMode == mode
         return Button {
@@ -152,12 +185,14 @@ struct MatchCenterView: View {
         } label: {
             Text(title)
                 .font(.system(size: 11, weight: active ? .black : .semibold))
+                .singleLinePill()
                 .foregroundStyle(active ? palette.euroLeagueOrange : palette.secondaryText)
-                .padding(.horizontal, 10)
+                .padding(.horizontal, 11)
                 .padding(.vertical, 6)
                 .background(active ? palette.euroLeagueOrange.opacity(0.16) : palette.pillSurface, in: Capsule())
         }
         .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func matchScoreCard(_ game: EuroLeagueGame) -> some View {
@@ -252,9 +287,12 @@ struct MatchCenterView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(game.homeTeam.name)
                             .font(.system(size: 15, weight: .black, design: .rounded))
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.75)
                             .foregroundStyle(palette.primaryText)
                         Text("\(game.homeTeam.wins)W–\(game.homeTeam.losses)L")
                             .font(.system(size: 11, weight: .semibold))
+                            .singleLinePill()
                             .foregroundStyle(palette.mutedText)
                     }
                 }
@@ -262,7 +300,8 @@ struct MatchCenterView: View {
 
                 VStack(spacing: 3) {
                     Text(game.status == .upcoming ? "VS" : "\(game.homeScore) : \(game.awayScore)")
-                        .font(.system(size: 30, weight: .black, design: .rounded))
+                        .font(.system(size: 28, weight: .black, design: .rounded))
+                        .singleLinePill()
                         .foregroundStyle(palette.primaryText)
                     Text(
                         game.status == .live
@@ -270,6 +309,8 @@ struct MatchCenterView: View {
                             : "\(vm.strings.roundPrefix) \(game.round) • \(game.venueName)"
                     )
                     .font(.system(size: 11, weight: .bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .foregroundStyle(game.status == .live ? palette.neonMissedRed : palette.secondaryText)
                 }
 
@@ -277,9 +318,13 @@ struct MatchCenterView: View {
                     VStack(alignment: .trailing, spacing: 2) {
                         Text(game.awayTeam.name)
                             .font(.system(size: 15, weight: .black, design: .rounded))
+                            .multilineTextAlignment(.trailing)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.75)
                             .foregroundStyle(palette.primaryText)
                         Text("\(game.awayTeam.wins)W–\(game.awayTeam.losses)L")
                             .font(.system(size: 11, weight: .semibold))
+                            .singleLinePill()
                             .foregroundStyle(palette.mutedText)
                     }
                     ClubCrestView(team: game.awayTeam, size: 46)
@@ -310,20 +355,47 @@ struct MatchCenterView: View {
         let active = vm.perGameReminders[game.id] ?? []
         let allSelected = active.count == GameReminderType.allCases.count
 
-        return HStack(spacing: 8) {
-            Button {
-                vm.reminderSheetGame = game
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: active.isEmpty ? "bell" : "bell.badge.fill")
-                        .foregroundStyle(active.isEmpty ? palette.secondaryText : palette.euroLeagueOrange)
-                    Text(vm.strings.gameRemindersTitle.replacingOccurrences(of: "🔔 ", with: ""))
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(palette.primaryText)
-                }
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                remindersLabelButton(game: game, active: active)
+                remindersBadgesRow(game: game, active: active)
+                Spacer(minLength: 6)
+                remindersToggleAllButton(game: game, allSelected: allSelected)
             }
-            .buttonStyle(.plain)
 
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 8) {
+                    remindersLabelButton(game: game, active: active)
+                    Spacer(minLength: 6)
+                    remindersToggleAllButton(game: game, allSelected: allSelected)
+                }
+                remindersBadgesRow(game: game, active: active)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .liquidGlassCard(cornerRadius: 14)
+    }
+
+    private func remindersLabelButton(game: EuroLeagueGame, active: Set<GameReminderType>) -> some View {
+        Button {
+            vm.reminderSheetGame = game
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: active.isEmpty ? "bell" : "bell.badge.fill")
+                    .foregroundStyle(active.isEmpty ? palette.secondaryText : palette.euroLeagueOrange)
+                Text(vm.strings.gameRemindersTitle.replacingOccurrences(of: "🔔 ", with: ""))
+                    .font(.system(size: 11, weight: .bold))
+                    .singleLinePill()
+                    .foregroundStyle(palette.primaryText)
+            }
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func remindersBadgesRow(game: EuroLeagueGame, active: Set<GameReminderType>) -> some View {
+        HStack(spacing: 6) {
             ForEach(GameReminderType.allCases) { type in
                 let isOn = active.contains(type)
                 let accent = type == .crunchTime ? palette.neonMissedRed : palette.euroLeagueOrange
@@ -332,73 +404,56 @@ struct MatchCenterView: View {
                 } label: {
                     Text(type.shortBadge)
                         .font(.system(size: 11, weight: isOn ? .black : .semibold))
+                        .singleLinePill()
                         .foregroundStyle(isOn ? accent : palette.mutedText)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(isOn ? accent.opacity(0.18) : palette.pillSurface, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .fixedSize(horizontal: true, vertical: false)
             }
-
-            Spacer()
-
-            Button {
-                vm.updateReminders(
-                    for: game,
-                    reminders: allSelected ? [] : Set(GameReminderType.allCases)
-                )
-            } label: {
-                Text(allSelected ? vm.strings.clearRemindersLabel : vm.strings.enableAllRemindersLabel)
-                    .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(allSelected ? palette.neonMadeGreen : palette.secondaryText)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(palette.pillSurface, in: Capsule())
-            }
-            .buttonStyle(.plain)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .liquidGlassCard(cornerRadius: 14)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func remindersToggleAllButton(game: EuroLeagueGame, allSelected: Bool) -> some View {
+        Button {
+            vm.updateReminders(
+                for: game,
+                reminders: allSelected ? [] : Set(GameReminderType.allCases)
+            )
+        } label: {
+            Text(allSelected ? vm.strings.clearRemindersLabel : vm.strings.enableAllRemindersLabel)
+                .font(.system(size: 11, weight: .bold))
+                .singleLinePill()
+                .foregroundStyle(allSelected ? palette.neonMadeGreen : palette.secondaryText)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 5)
+                .background(palette.pillSurface, in: Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func courtMomentumPlayByPlayCard(_ game: EuroLeagueGame) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                courtTabButton(0, title: vm.strings.shotChartTab)
-                courtTabButton(1, title: vm.strings.momentumTab)
-                courtTabButton(2, title: vm.strings.playByPlayTab)
-
-                Spacer()
-
-                if vm.activeCourtTab != 1 {
-                    ForEach([(0, "ALL"), (1, "Q1"), (2, "Q2"), (3, "Q3"), (4, "Q4"), (5, "OT")], id: \.0) { (qVal, label) in
-                        Button {
-                            vm.selectedQuarterFilter = qVal
-                        } label: {
-                            Text(label)
-                                .font(.system(size: 10, weight: vm.selectedQuarterFilter == qVal ? .black : .semibold))
-                                .foregroundStyle(vm.selectedQuarterFilter == qVal ? palette.euroLeagueOrange : palette.mutedText)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
-                                .background(vm.selectedQuarterFilter == qVal ? palette.euroLeagueOrange.opacity(0.16) : palette.pillSurface, in: Capsule())
-                        }
-                        .buttonStyle(.plain)
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    courtPrimaryTabsRow
+                    Spacer(minLength: 8)
+                    courtQuarterAndClutchRow
                 }
 
-                if vm.activeCourtTab == 2 {
-                    Button {
-                        vm.clutchOnlyPbp.toggle()
-                    } label: {
-                        Text(vm.strings.clutchFilterLabel)
-                            .font(.system(size: 10, weight: .black))
-                            .foregroundStyle(vm.clutchOnlyPbp ? .white : palette.neonMissedRed)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 4)
-                            .background(vm.clutchOnlyPbp ? palette.neonMissedRed : palette.neonMissedRed.opacity(0.14), in: Capsule())
+                VStack(alignment: .leading, spacing: 8) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        courtPrimaryTabsRow
                     }
-                    .buttonStyle(.plain)
+                    if vm.activeCourtTab != 1 {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            courtQuarterAndClutchRow
+                        }
+                    }
                 }
             }
 
@@ -414,6 +469,54 @@ struct MatchCenterView: View {
         .liquidGlassCard(cornerRadius: 18)
     }
 
+    private var courtPrimaryTabsRow: some View {
+        HStack(spacing: 8) {
+            courtTabButton(0, title: vm.strings.shotChartTab)
+            courtTabButton(1, title: vm.strings.momentumTab)
+            courtTabButton(2, title: vm.strings.playByPlayTab)
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var courtQuarterAndClutchRow: some View {
+        HStack(spacing: 6) {
+            if vm.activeCourtTab != 1 {
+                ForEach([(0, "ALL"), (1, "Q1"), (2, "Q2"), (3, "Q3"), (4, "Q4"), (5, "OT")], id: \.0) { (qVal, label) in
+                    Button {
+                        vm.selectedQuarterFilter = qVal
+                    } label: {
+                        Text(label)
+                            .font(.system(size: 10, weight: vm.selectedQuarterFilter == qVal ? .black : .semibold))
+                            .singleLinePill()
+                            .foregroundStyle(vm.selectedQuarterFilter == qVal ? palette.euroLeagueOrange : palette.mutedText)
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(vm.selectedQuarterFilter == qVal ? palette.euroLeagueOrange.opacity(0.16) : palette.pillSurface, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .fixedSize(horizontal: true, vertical: false)
+                }
+            }
+
+            if vm.activeCourtTab == 2 {
+                Button {
+                    vm.clutchOnlyPbp.toggle()
+                } label: {
+                    Text(vm.strings.clutchFilterLabel)
+                        .font(.system(size: 10, weight: .black))
+                        .singleLinePill()
+                        .foregroundStyle(vm.clutchOnlyPbp ? .white : palette.neonMissedRed)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(vm.clutchOnlyPbp ? palette.neonMissedRed : palette.neonMissedRed.opacity(0.14), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
     private func courtTabButton(_ idx: Int, title: String) -> some View {
         let active = vm.activeCourtTab == idx
         return Button {
@@ -421,12 +524,14 @@ struct MatchCenterView: View {
         } label: {
             Text(title)
                 .font(.system(size: 12, weight: active ? .black : .semibold))
+                .singleLinePill()
                 .foregroundStyle(active ? .white : palette.primaryText)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 13)
+                .padding(.vertical, 7)
                 .background(active ? palette.euroLeagueOrange : palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
         .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func fibaShotChartCanvas(_ game: EuroLeagueGame) -> some View {
@@ -716,6 +821,7 @@ struct MatchCenterView: View {
                 ClubCrestView(team: team, size: 18)
                 Text(team.code)
                     .font(.system(size: 11, weight: .black))
+                    .singleLinePill()
             }
             .foregroundStyle(active ? .white : palette.primaryText)
             .padding(.horizontal, 11)
@@ -723,6 +829,7 @@ struct MatchCenterView: View {
             .background(active ? palette.euroLeagueOrange : palette.pillSurface, in: Capsule())
         }
         .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
     }
 }
 

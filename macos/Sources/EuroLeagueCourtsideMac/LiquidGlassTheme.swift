@@ -145,6 +145,13 @@ extension View {
             interactive: interactive
         ))
     }
+
+    /// Prevents mid-word or multi-line character wrapping inside intrinsic-width buttons, pills, and tabs.
+    func singleLinePill() -> some View {
+        self
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
+    }
 }
 
 /// Ambient refractive mesh-like backdrop behind Liquid Glass surfaces, tuned to the user's selected club!

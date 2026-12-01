@@ -38,6 +38,8 @@ struct SettingsMacView: View {
                                         Text(lang.flagEmoji)
                                         Text(lang.nativeName)
                                             .font(.system(size: 12, weight: active ? .black : .semibold))
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.85)
                                     }
                                     .foregroundStyle(active ? palette.euroLeagueOrange : palette.primaryText)
                                     .frame(maxWidth: .infinity)
@@ -65,8 +67,11 @@ struct SettingsMacView: View {
                                 } label: {
                                     Text(label)
                                         .font(.system(size: 12, weight: selected ? .black : .semibold))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.82)
                                         .foregroundStyle(selected ? palette.euroLeagueOrange : palette.primaryText)
                                         .frame(maxWidth: .infinity)
+                                        .padding(.horizontal, 10)
                                         .padding(.vertical, 10)
                                         .background(selected ? palette.euroLeagueOrange.opacity(0.16) : palette.pillSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                                 }
@@ -112,12 +117,14 @@ struct SettingsMacView: View {
                             } label: {
                                 Text(vm.strings.checkForUpdatesButton)
                                     .font(.system(size: 12, weight: .black))
+                                    .singleLinePill()
                                     .foregroundStyle(.white)
                                     .padding(.horizontal, 14)
                                     .padding(.vertical, 8)
                                     .background(palette.euroLeagueOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                             }
                             .buttonStyle(.plain)
+                            .fixedSize(horizontal: true, vertical: false)
 
                             if vm.updateResult.status == .updateAvailable,
                                let url = URL(string: vm.updateResult.macDownloadUrl.isEmpty ? vm.updateResult.htmlUrl : vm.updateResult.macDownloadUrl) {
@@ -126,12 +133,14 @@ struct SettingsMacView: View {
                                 } label: {
                                     Text("⬇ Download v\(vm.updateResult.latestVersionName)")
                                         .font(.system(size: 12, weight: .black))
+                                        .singleLinePill()
                                         .foregroundStyle(.white)
                                         .padding(.horizontal, 14)
                                         .padding(.vertical, 8)
                                         .background(palette.neonMadeGreen, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 }
                                 .buttonStyle(.plain)
+                                .fixedSize(horizontal: true, vertical: false)
                             }
                         }
                     }
@@ -184,14 +193,17 @@ struct SettingsMacView: View {
                             )
                         )
 
-                        HStack(spacing: 8) {
+                        VStack(spacing: 8) {
                             Button {
                                 vm.sendInstantTestNotification()
                             } label: {
                                 Text(vm.strings.sendTestPushButton)
                                     .font(.system(size: 12, weight: .black))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
                                     .foregroundStyle(.white)
                                     .frame(maxWidth: .infinity)
+                                    .padding(.horizontal, 12)
                                     .padding(.vertical, 10)
                                     .background(palette.euroLeagueOrange, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                             }
@@ -202,7 +214,10 @@ struct SettingsMacView: View {
                             } label: {
                                 Text(vm.strings.replayOnboardingButton)
                                     .font(.system(size: 12, weight: .bold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.85)
                                     .foregroundStyle(palette.primaryText)
+                                    .frame(maxWidth: .infinity)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 10)
                                     .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -483,12 +498,14 @@ struct OnboardingSheet: View {
                     } label: {
                         Text("\(lang.flagEmoji) \(lang.rawValue.uppercased())")
                             .font(.system(size: 11, weight: vm.language == lang ? .black : .semibold))
+                            .singleLinePill()
                             .foregroundStyle(vm.language == lang ? palette.euroLeagueOrange : palette.secondaryText)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 5)
                             .background(palette.pillSurface, in: Capsule())
                     }
                     .buttonStyle(.plain)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
                 Spacer()
                 Button {
@@ -496,12 +513,14 @@ struct OnboardingSheet: View {
                 } label: {
                     Text(vm.themeMode.isLight ? "☀️ Light" : "🌙 Dark")
                         .font(.system(size: 11, weight: .black))
+                        .singleLinePill()
                         .foregroundStyle(palette.euroLeagueOrange)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 5)
                         .background(palette.pillSurface, in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .fixedSize(horizontal: true, vertical: false)
             }
 
             Text(vm.strings.onboardingPickClubTitle)

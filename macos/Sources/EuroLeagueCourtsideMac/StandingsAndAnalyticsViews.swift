@@ -116,12 +116,14 @@ struct StandingsMacView: View {
                     } label: {
                         Text(vm.strings.backToStandingsButton)
                             .font(.system(size: 12, weight: .bold))
+                            .singleLinePill()
                             .foregroundStyle(palette.primaryText)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 7)
                             .liquidGlassCard(cornerRadius: 10, interactive: true)
                     }
                     .buttonStyle(.plain)
+                    .fixedSize(horizontal: true, vertical: false)
 
                     Spacer()
 
@@ -131,12 +133,14 @@ struct StandingsMacView: View {
                     } label: {
                         Text(vm.strings.setAsMyTeamButton)
                             .font(.system(size: 12, weight: .black))
+                            .singleLinePill()
                             .foregroundStyle(.white)
                             .padding(.horizontal, 14)
                             .padding(.vertical, 7)
                             .background(palette.euroLeagueOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(.plain)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
 
                 HStack(spacing: 14) {
@@ -267,12 +271,14 @@ struct AnalyticsMacView: View {
                             } label: {
                                 Text(label)
                                     .font(.system(size: 11, weight: vm.leaderMetric == idx ? .black : .semibold))
+                                    .singleLinePill()
                                     .foregroundStyle(vm.leaderMetric == idx ? .white : palette.primaryText)
                                     .padding(.horizontal, 12)
                                     .padding(.vertical, 5)
                                     .background(vm.leaderMetric == idx ? palette.euroLeagueOrange : palette.pillSurface, in: Capsule())
                             }
                             .buttonStyle(.plain)
+                            .fixedSize(horizontal: true, vertical: false)
                         }
                     }
 

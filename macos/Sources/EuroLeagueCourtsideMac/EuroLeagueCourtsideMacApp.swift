@@ -16,6 +16,7 @@ struct EuroLeagueCourtsideMacApp: App {
             MacRootContainerView()
                 .frame(minWidth: 1040, minHeight: 680)
         }
+        .defaultSize(width: 1260, height: 800)
         .commands {
             CommandMenu("Courtside") {
                 Button("My Team") {
@@ -192,6 +193,30 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
             vm.selectThemeMode(.dark)
             try? await Task.sleep(nanoseconds: 180_000_000)
             vm.selectThemeMode(.light)
+
+            if let idx = CommandLine.arguments.firstIndex(of: "--capture-shot"),
+               idx + 1 < CommandLine.arguments.count {
+                let outPath = CommandLine.arguments[idx + 1]
+                let prevLang = vm.language
+                vm.selectLanguage(.el)
+                vm.selectedTab = .matchCenter
+                vm.selectedRound = 15
+                vm.ensureSelectedGameInRound()
+                if let win = NSApplication.shared.windows.first {
+                    win.setContentSize(NSSize(width: 1040, height: 680))
+                }
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                if let win = NSApplication.shared.windows.first,
+                   let view = win.contentView,
+                   let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    if let png = rep.representation(using: .png, properties: [:]) {
+                        try? png.write(to: URL(fileURLWithPath: outPath), options: .atomic)
+                    }
+                }
+                vm.selectLanguage(prevLang)
+            }
+
             vm.selectedTab = .myTeam
             UserDefaults.standard.set(originalOnboarding, forKey: "courtside.onboardingCompletedV2")
             try? await Task.sleep(nanoseconds: 150_000_000)
@@ -312,6 +337,8 @@ struct MacRootShellView: View {
                             .frame(width: 22)
                         Text(tab.title(vm.strings))
                             .font(.system(size: 13, weight: selected ? .black : .semibold, design: .rounded))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
                         Spacer()
                         Text("⌘\(String(tab.shortcutCharacter.character))")
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
@@ -365,6 +392,7 @@ struct MacRootShellView: View {
         HStack(spacing: 12) {
             Text(vm.syncStatusText)
                 .font(.system(size: 11, weight: .bold, design: .monospaced))
+                .lineLimit(1)
                 .foregroundStyle(palette.secondaryText)
 
             Spacer()
@@ -383,9 +411,11 @@ struct MacRootShellView: View {
                     .buttonStyle(.plain)
                 }
             }
+            .fixedSize(horizontal: true, vertical: false)
 
             Text("v\(CourtsideLiveEngine.currentVersionName)")
                 .font(.system(size: 11, weight: .black, design: .rounded))
+                .singleLinePill()
                 .foregroundStyle(palette.euroLeagueOrange)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4)

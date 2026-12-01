@@ -91,12 +91,14 @@ struct MyTeamHubView: View {
                         } label: {
                             Text(vm.strings.verifyRosterButton)
                                 .font(.system(size: 12, weight: .bold))
+                                .singleLinePill()
                                 .foregroundStyle(palette.neonMadeGreen)
                                 .padding(.horizontal, 12)
                                 .padding(.vertical, 7)
                                 .liquidGlassCard(cornerRadius: 10, isSelected: true, accentGlow: palette.neonMadeGreen, interactive: true)
                         }
                         .buttonStyle(.plain)
+                        .fixedSize(horizontal: true, vertical: false)
                     }
 
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 270), spacing: 12)], spacing: 12) {
@@ -242,46 +244,72 @@ struct MyTeamHubView: View {
 
             Divider().opacity(0.35)
 
-            HStack(spacing: 8) {
-                Button {
-                    vm.openGameInMatchCenter(gameId: game.id, round: game.round)
-                } label: {
-                    Label("Gamecast", systemImage: "sportscourt.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 11)
-                        .padding(.vertical, 7)
-                        .background(palette.euroLeagueOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    spotlightGamecastButton(game)
+                    spotlightCalendarButton(game)
+                    spotlightSeasonIcsButton
                 }
-                .buttonStyle(.plain)
 
-                Button {
-                    vm.exportSingleGameToAppleCalendar(game)
-                } label: {
-                    Label(vm.strings.exportAppleCalendarButton, systemImage: "calendar.badge.plus")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(palette.primaryText)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        spotlightGamecastButton(game)
+                        spotlightCalendarButton(game)
+                    }
+                    spotlightSeasonIcsButton
                 }
-                .buttonStyle(.plain)
-
-                Button {
-                    vm.exportSeasonIcsWithSavePanel()
-                } label: {
-                    Label(vm.strings.exportSeasonIcsButton, systemImage: "square.and.arrow.down")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(palette.secondaryText)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
-                .buttonStyle(.plain)
             }
         }
         .padding(18)
         .liquidGlassCard(cornerRadius: 20, isSelected: game.status == .live, accentGlow: palette.euroLeagueOrange)
+    }
+
+    private func spotlightGamecastButton(_ game: EuroLeagueGame) -> some View {
+        Button {
+            vm.openGameInMatchCenter(gameId: game.id, round: game.round)
+        } label: {
+            Label("Gamecast", systemImage: "sportscourt.fill")
+                .font(.system(size: 11, weight: .bold))
+                .singleLinePill()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 11)
+                .padding(.vertical, 7)
+                .background(palette.euroLeagueOrange, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func spotlightCalendarButton(_ game: EuroLeagueGame) -> some View {
+        Button {
+            vm.exportSingleGameToAppleCalendar(game)
+        } label: {
+            Label(vm.strings.exportAppleCalendarButton, systemImage: "calendar.badge.plus")
+                .font(.system(size: 11, weight: .bold))
+                .singleLinePill()
+                .foregroundStyle(palette.primaryText)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var spotlightSeasonIcsButton: some View {
+        Button {
+            vm.exportSeasonIcsWithSavePanel()
+        } label: {
+            Label(vm.strings.exportSeasonIcsButton, systemImage: "square.and.arrow.down")
+                .font(.system(size: 11, weight: .bold))
+                .singleLinePill()
+                .foregroundStyle(palette.secondaryText)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private func rosterPlayerCard(_ player: PlayerProfile) -> some View {
