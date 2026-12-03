@@ -119,13 +119,15 @@ struct CourtsideMacTestsRunner {
         for lang in AppLanguage.allCases {
             let s = CourtsideTranslations.forLanguage(lang)
             check(!s.navMyTeam.isEmpty && !s.menuBarTrackerTitle.isEmpty && !s.onboardingWelcomeTitle.isEmpty, "Missing localization for \(lang)")
+            check(!s.openMatchCenterButton.isEmpty && !s.viewMatchDetailsAction.isEmpty && !s.refreshMatchLiveAction.isEmpty, "Missing Match Center action localization for \(lang)")
+            check(!s.cleanGameRemindersLabel.hasPrefix("🔔") && !s.cleanSetAsMyTeamLabel.hasPrefix("★"), "Menu labels must not duplicate leading icon emojis for \(lang)")
         }
         check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0-beta.2", "v2.0.0-beta.1") > 0, "SemVer beta comparison failed")
         check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0-beta.6", "v2.0.0-beta.4") > 0, "SemVer beta.6 > beta.4 failed")
         check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0", "v2.0.0-beta.6") > 0, "SemVer final vs beta failed")
         check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0", "v2.0.0-beta.13") > 0, "SemVer v2.0.0 final vs beta.13 failed")
-        check(CourtsideLiveEngine.compareSemanticVersions("v2.0.1", "v2.0.0") > 0, "SemVer v2.0.1 vs v2.0.0 failed")
-        check(CourtsideLiveEngine.currentVersionName == "2.0.1" && CourtsideLiveEngine.currentBuildNumber == 39, "Expected official v2.0.1 (Build 39)")
+        check(CourtsideLiveEngine.compareSemanticVersions("v2.0.2", "v2.0.1") > 0, "SemVer v2.0.2 vs v2.0.1 failed")
+        check(CourtsideLiveEngine.currentVersionName == "2.0.2" && CourtsideLiveEngine.currentBuildNumber == 40, "Expected official v2.0.2 (Build 40)")
         check(CourtsideLiveEngine.formatCommaLastFirstName("SHORTS, TJ") == "TJ Shorts", "Expected 'TJ Shorts'")
         check(CourtsideLiveEngine.formatCommaLastFirstName("LUWAWU-CABARROT, TIMOTHE") == "Timothe Luwawu-Cabarrot", "Expected 'Timothe Luwawu-Cabarrot'")
 

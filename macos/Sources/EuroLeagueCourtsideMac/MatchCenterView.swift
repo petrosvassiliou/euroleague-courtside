@@ -252,12 +252,41 @@ struct MatchCenterView: View {
             vm.inspectedShot = nil
         }
         .contextMenu {
-            Button {
-                vm.selectedGameId = game.id
-                vm.inspectedShot = nil
-            } label: {
-                Label("Open Gamecast", systemImage: "sportscourt")
+            if !isSelected {
+                Button {
+                    vm.selectAndRefreshGameInMatchCenter(game, showFeedbackToast: true)
+                } label: {
+                    Label(vm.strings.viewMatchDetailsAction, systemImage: "sportscourt")
+                }
             }
+
+            Button {
+                vm.selectAndRefreshGameInMatchCenter(game, showFeedbackToast: true)
+            } label: {
+                Label(vm.strings.refreshMatchLiveAction, systemImage: "arrow.triangle.2.circlepath")
+            }
+
+            Divider()
+
+            Button {
+                vm.selectAndRefreshGameInMatchCenter(game, courtTab: 0)
+            } label: {
+                Label(vm.strings.cleanShotChartLabel, systemImage: "scope")
+            }
+
+            Button {
+                vm.selectAndRefreshGameInMatchCenter(game, courtTab: 1)
+            } label: {
+                Label(vm.strings.cleanMomentumLabel, systemImage: "chart.xyaxis.line")
+            }
+
+            Button {
+                vm.selectAndRefreshGameInMatchCenter(game, courtTab: 2)
+            } label: {
+                Label(vm.strings.cleanPlayByPlayLabel, systemImage: "list.bullet.bolt")
+            }
+
+            Divider()
 
             Button {
                 vm.exportSingleGameToAppleCalendar(game)
@@ -268,7 +297,7 @@ struct MatchCenterView: View {
             Button {
                 vm.reminderSheetGame = game
             } label: {
-                Label(vm.strings.gameRemindersTitle, systemImage: "bell.badge")
+                Label(vm.strings.cleanGameRemindersLabel, systemImage: "bell.badge")
             }
 
             Divider()
@@ -276,13 +305,13 @@ struct MatchCenterView: View {
             Button {
                 vm.selectPrimaryTeam(game.homeTeam.id)
             } label: {
-                Label("\(vm.strings.setAsMyTeamButton) (\(game.homeTeam.code))", systemImage: "star")
+                Label("\(vm.strings.cleanSetAsMyTeamLabel) (\(game.homeTeam.code))", systemImage: "star")
             }
 
             Button {
                 vm.selectPrimaryTeam(game.awayTeam.id)
             } label: {
-                Label("\(vm.strings.setAsMyTeamButton) (\(game.awayTeam.code))", systemImage: "star")
+                Label("\(vm.strings.cleanSetAsMyTeamLabel) (\(game.awayTeam.code))", systemImage: "star")
             }
         }
     }
@@ -524,7 +553,7 @@ struct MatchCenterView: View {
         HStack(spacing: 8) {
             if vm.activeCourtTab != 1 {
                 Picker("", selection: $vm.selectedQuarterFilter) {
-                    Text("ALL").tag(0)
+                    Text(vm.strings.allQuartersFilterLabel).tag(0)
                     Text("Q1").tag(1)
                     Text("Q2").tag(2)
                     Text("Q3").tag(3)
@@ -634,7 +663,7 @@ struct MatchCenterView: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(palette.primaryText)
                 } else {
-                    Text("• Click any shot marker to inspect shooter")
+                    Text("• \(vm.strings.clickShotMarkerHint)")
                         .font(.system(size: 11))
                         .foregroundStyle(palette.mutedText)
                 }
@@ -651,14 +680,14 @@ struct MatchCenterView: View {
 
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 16) {
-                Text("\(game.homeTeam.code) Max Lead: +\(summary.maxHomeLead)")
+                Text("\(game.homeTeam.code) \(vm.strings.maxLeadLabel): +\(summary.maxHomeLead)")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(homeColor)
-                Text("\(game.awayTeam.code) Max Lead: +\(summary.maxAwayLead)")
+                Text("\(game.awayTeam.code) \(vm.strings.maxLeadLabel): +\(summary.maxAwayLead)")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(awayColor)
                 Spacer()
-                Text("Lead Changes: \(summary.leadChanges)")
+                Text("\(vm.strings.leadChangesLabel): \(summary.leadChanges)")
                     .font(.system(size: 11, weight: .heavy))
                     .foregroundStyle(palette.euroLeagueOrange)
             }
@@ -695,7 +724,7 @@ struct MatchCenterView: View {
 
         return Group {
             if events.isEmpty {
-                Text("No Play-by-Play events recorded for this filter yet.")
+                Text(vm.strings.emptyPlayByPlayMessage)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(palette.mutedText)
                     .padding(.vertical, 24)
@@ -767,7 +796,7 @@ struct MatchCenterView: View {
             }
 
             if rows.isEmpty {
-                Text("Boxscore becomes available at Tip-Off.")
+                Text(vm.strings.emptyBoxscoreMessage)
                     .font(.system(size: 12))
                     .foregroundStyle(palette.mutedText)
                     .padding(.vertical, 12)
@@ -791,7 +820,7 @@ struct MatchCenterView: View {
                     }
                     .width(34)
 
-                    TableColumn("Player") { r in
+                    TableColumn(vm.strings.playerColumnTitle) { r in
                         Text(r.playerName)
                             .font(.system(size: 12, weight: .bold))
                             .fixedSize(horizontal: false, vertical: true)

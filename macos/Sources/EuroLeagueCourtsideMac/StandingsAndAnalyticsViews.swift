@@ -27,7 +27,7 @@ struct StandingsMacView: View {
                         .font(.system(size: 19, weight: .black, design: .rounded))
                         .foregroundStyle(palette.primaryText)
                     Spacer()
-                    Text("Top 6 Quarterfinals • 7–10 Play-In • Click any row for Club Hub")
+                    Text(vm.strings.standingsZonesSubtitle)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(palette.mutedText)
                 }
@@ -50,7 +50,7 @@ struct StandingsMacView: View {
                     }
                     .width(30)
 
-                    TableColumn("Club") { row in
+                    TableColumn(vm.strings.clubColumnTitle) { row in
                         let isMyClub = CourtsideAnalytics.canonicalClubId(row.club.id) == CourtsideAnalytics.canonicalClubId(vm.primaryTeam.id)
                         HStack(spacing: 9) {
                             ClubCrestView(team: row.club, size: 22)
@@ -107,7 +107,7 @@ struct StandingsMacView: View {
                     }
                     .width(54)
 
-                    TableColumn("Form") { row in
+                    TableColumn(vm.strings.formColumnTitle) { row in
                         HStack(spacing: 3) {
                             ForEach(Array(row.club.streak.enumerated()), id: \.offset) { _, s in
                                 Text(s)
@@ -406,12 +406,12 @@ struct AnalyticsMacView: View {
                 }
             }
 
-            comparisonBar(label: "Points Per Game (PPG)", a: teamA.ppg, b: teamB.ppg)
-            comparisonBar(label: "Offensive Rating (ORtg)", a: teamA.offensiveRating, b: teamB.offensiveRating)
-            comparisonBar(label: "Defensive Rating (Lower = Better)", a: teamA.defensiveRating, b: teamB.defensiveRating, lowerBetter: true)
-            comparisonBar(label: "3-Point %", a: teamA.threePointPct, b: teamB.threePointPct)
-            comparisonBar(label: "2-Point %", a: teamA.twoPointPct, b: teamB.twoPointPct)
-            comparisonBar(label: "Rebound Rate %", a: teamA.reboundRate, b: teamB.reboundRate)
+            comparisonBar(label: vm.strings.statPpgLabel, a: teamA.ppg, b: teamB.ppg)
+            comparisonBar(label: vm.strings.statOrtgLabel, a: teamA.offensiveRating, b: teamB.offensiveRating)
+            comparisonBar(label: vm.strings.statDrtgLabel, a: teamA.defensiveRating, b: teamB.defensiveRating, lowerBetter: true)
+            comparisonBar(label: vm.strings.statThreePtPctLabel, a: teamA.threePointPct, b: teamB.threePointPct)
+            comparisonBar(label: vm.strings.statTwoPtPctLabel, a: teamA.twoPointPct, b: teamB.twoPointPct)
+            comparisonBar(label: vm.strings.statReboundRateLabel, a: teamA.reboundRate, b: teamB.reboundRate)
         }
         .padding(16)
         .liquidGlassCard(cornerRadius: 18)

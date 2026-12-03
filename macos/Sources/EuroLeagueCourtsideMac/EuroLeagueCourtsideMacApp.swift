@@ -155,7 +155,7 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
         syncItem.target = self
         menu.addItem(syncItem)
 
-        let showWindowItem = NSMenuItem(title: "Open Courtside Window", action: #selector(bringWindowToFront), keyEquivalent: "0")
+        let showWindowItem = NSMenuItem(title: vm.strings.openWindowMenuLabel, action: #selector(bringWindowToFront), keyEquivalent: "0")
         showWindowItem.target = self
         menu.addItem(showWindowItem)
 
@@ -164,7 +164,7 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(settingsItem)
 
         menu.addItem(.separator())
-        let quitItem = NSMenuItem(title: "Quit EuroLeague Courtside", action: #selector(quitApp), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: vm.strings.quitAppMenuLabel, action: #selector(quitApp), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
 

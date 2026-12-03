@@ -95,7 +95,7 @@ struct MyTeamHubView: View {
                             Text("\(vm.strings.activeRosterHeader) • \(vm.primaryTeam.name)")
                                 .font(.system(size: 17, weight: .black, design: .rounded))
                                 .foregroundStyle(palette.primaryText)
-                            Text("\(clubRoster.count) EuroLeague Players • Click any player for Scouting Card & Game Log")
+                            Text(vm.strings.rosterSubtitle(clubRoster.count))
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(palette.mutedText)
                         }
@@ -280,7 +280,7 @@ struct MyTeamHubView: View {
         Button {
             vm.openGameInMatchCenter(gameId: game.id, round: game.round)
         } label: {
-            Label("Gamecast", systemImage: "sportscourt.fill")
+            Label(vm.strings.openMatchCenterButton, systemImage: "sportscourt.fill")
                 .singleLinePill()
         }
         .buttonStyle(.borderedProminent)

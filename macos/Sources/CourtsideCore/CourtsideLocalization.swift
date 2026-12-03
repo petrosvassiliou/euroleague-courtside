@@ -91,6 +91,437 @@ public struct CourtsideStrings: Sendable {
         case .out: return injuryOut
         }
     }
+
+    // MARK: - Clean Icon-Free Menu Labels (prevents duplicate emoji + SF Symbol in macOS menus)
+
+    public var cleanGameRemindersLabel: String {
+        gameRemindersTitle.replacingOccurrences(of: "🔔 ", with: "")
+    }
+
+    public var cleanSetAsMyTeamLabel: String {
+        setAsMyTeamButton.replacingOccurrences(of: "★ ", with: "")
+    }
+
+    public var cleanShotChartLabel: String {
+        shotChartTab.replacingOccurrences(of: "🎯 ", with: "")
+    }
+
+    public var cleanMomentumLabel: String {
+        momentumTab.replacingOccurrences(of: "📈 ", with: "")
+    }
+
+    public var cleanPlayByPlayLabel: String {
+        playByPlayTab.replacingOccurrences(of: "⚡ ", with: "")
+    }
+
+    // MARK: - Match Center, Standings, Analytics & Settings Extended Localization
+
+    public var openMatchCenterButton: String {
+        switch language {
+        case .en: return "Match Center"
+        case .de: return "Match-Center"
+        case .fr: return "Centre du Match"
+        case .it: return "Match Center"
+        case .es: return "Centro del Partido"
+        case .el: return "Κέντρο Αγώνα"
+        }
+    }
+
+    public var viewMatchDetailsAction: String {
+        switch language {
+        case .en: return "View Match & Live Stats"
+        case .de: return "Spiel & Live-Statistiken öffnen"
+        case .fr: return "Voir le Match & Stats en Direct"
+        case .it: return "Apri Partita & Statistiche Live"
+        case .es: return "Ver Partido y Estadísticas en Vivo"
+        case .el: return "Προβολή Αγώνα & Στατιστικών"
+        }
+    }
+
+    public var refreshMatchLiveAction: String {
+        switch language {
+        case .en: return "Refresh Live Match Stats"
+        case .de: return "Live-Spielstatistiken aktualisieren"
+        case .fr: return "Actualiser les Stats du Match"
+        case .it: return "Aggiorna Statistiche Partita Live"
+        case .es: return "Actualizar Estadísticas en Vivo"
+        case .el: return "Ανανέωση Στατιστικών Αγώνα"
+        }
+    }
+
+    public var allQuartersFilterLabel: String {
+        switch language {
+        case .en: return "ALL"
+        case .de: return "ALLE"
+        case .fr: return "TOUS"
+        case .it: return "TUTTI"
+        case .es: return "TODOS"
+        case .el: return "ΟΛΑ"
+        }
+    }
+
+    public var clickShotMarkerHint: String {
+        switch language {
+        case .en: return "Click any shot marker to inspect shooter"
+        case .de: return "Auf Wurf-Punkt klicken für Schützen-Details"
+        case .fr: return "Cliquez sur un tir pour voir le tireur"
+        case .it: return "Clicca su un tiro per i dettagli del tiratore"
+        case .es: return "Haz clic en un tiro para ver el tirador"
+        case .el: return "Κλικ σε σημείο σουτ για στοιχεία παίκτη"
+        }
+    }
+
+    public var maxLeadLabel: String {
+        switch language {
+        case .en: return "Max Lead"
+        case .de: return "Max. Führung"
+        case .fr: return "Écart Max"
+        case .it: return "Max Vantaggio"
+        case .es: return "Máx. Ventaja"
+        case .el: return "Μεγ. Προβάδισμα"
+        }
+    }
+
+    public var leadChangesLabel: String {
+        switch language {
+        case .en: return "Lead Changes"
+        case .de: return "Führungswechsel"
+        case .fr: return "Changements de leader"
+        case .it: return "Cambi di vantaggio"
+        case .es: return "Cambios de ventaja"
+        case .el: return "Εναλλαγές προβαδίσματος"
+        }
+    }
+
+    public var emptyPlayByPlayMessage: String {
+        switch language {
+        case .en: return "No Play-by-Play events recorded for this filter yet."
+        case .de: return "Noch keine Play-by-Play-Aktionen für diesen Filter vorhanden."
+        case .fr: return "Aucune action enregistrée pour ce filtre pour le moment."
+        case .it: return "Nessuna azione registrata per questo filtro al momento."
+        case .es: return "Aún no hay jugadas registradas para este filtro."
+        case .el: return "Δεν υπάρχουν ακόμα καταγεγραμμένες φάσεις για αυτό το φίλτρο."
+        }
+    }
+
+    public var emptyBoxscoreMessage: String {
+        switch language {
+        case .en: return "Boxscore becomes available at Tip-Off."
+        case .de: return "Boxscore ist ab Spielbeginn (Tip-Off) verfügbar."
+        case .fr: return "La feuille de stats sera disponible dès l'entre-deux."
+        case .it: return "Il tabellino sarà disponibile dalla palla a due."
+        case .es: return "Las estadísticas estarán disponibles al inicio del partido."
+        case .el: return "Τα στατιστικά παικτών εμφανίζονται με το τζάμπολ."
+        }
+    }
+
+    public var playerColumnTitle: String {
+        switch language {
+        case .en: return "Player"
+        case .de: return "Spieler"
+        case .fr: return "Joueur"
+        case .it: return "Giocatore"
+        case .es: return "Jugador"
+        case .el: return "Παίκτης"
+        }
+    }
+
+    public var clubColumnTitle: String {
+        switch language {
+        case .en: return "Club"
+        case .de: return "Verein"
+        case .fr: return "Club"
+        case .it: return "Club"
+        case .es: return "Club"
+        case .el: return "Ομάδα"
+        }
+    }
+
+    public var formColumnTitle: String {
+        switch language {
+        case .en: return "Form"
+        case .de: return "Form"
+        case .fr: return "Forme"
+        case .it: return "Forma"
+        case .es: return "Racha"
+        case .el: return "Φόρμα"
+        }
+    }
+
+    public var standingsZonesSubtitle: String {
+        switch language {
+        case .en: return "Top 6 Quarterfinals • 7–10 Play-In • Click any row for Club Hub"
+        case .de: return "Top 6 Viertelfinale • 7–10 Play-In • Zeile klicken für Vereins-Zentrale"
+        case .fr: return "Top 6 Playoffs • 7–10 Play-In • Cliquez sur un club pour ses détails"
+        case .it: return "Top 6 Playoff • 7–10 Play-In • Clicca su una riga per la scheda club"
+        case .es: return "Top 6 Playoffs • 7–10 Play-In • Haz clic en un club para ver detalles"
+        case .el: return "1–6 Playoffs • 7–10 Play-In • Κλικ σε ομάδα για πλήρη καρτέλα"
+        }
+    }
+
+    public func rosterSubtitle(_ count: Int) -> String {
+        switch language {
+        case .en: return "\(count) EuroLeague Players • Click any player for Scouting Card & Game Log"
+        case .de: return "\(count) EuroLeague-Spieler • Klick auf Spieler für Scouting-Karte & Spiel-Log"
+        case .fr: return "\(count) joueurs EuroLeague • Cliquez sur un joueur pour sa fiche scouting"
+        case .it: return "\(count) giocatori EuroLeague • Clicca su un giocatore per la scheda scouting"
+        case .es: return "\(count) jugadores EuroLeague • Haz clic en un jugador para su ficha scouting"
+        case .el: return "\(count) Παίκτες EuroLeague • Κλικ σε παίκτη για κάρτα scouting & αγώνες"
+        }
+    }
+
+    public var doneButtonLabel: String {
+        switch language {
+        case .en: return "Done"
+        case .de: return "Fertig"
+        case .fr: return "Terminé"
+        case .it: return "Fine"
+        case .es: return "Listo"
+        case .el: return "Τέλος"
+        }
+    }
+
+    public var openWindowMenuLabel: String {
+        switch language {
+        case .en: return "Open Courtside Window"
+        case .de: return "Courtside-Fenster öffnen"
+        case .fr: return "Ouvrir la fenêtre Courtside"
+        case .it: return "Apri finestra Courtside"
+        case .es: return "Abrir ventana de Courtside"
+        case .el: return "Άνοιγμα παραθύρου Courtside"
+        }
+    }
+
+    public var quitAppMenuLabel: String {
+        switch language {
+        case .en: return "Quit EuroLeague Courtside"
+        case .de: return "EuroLeague Courtside beenden"
+        case .fr: return "Quitter EuroLeague Courtside"
+        case .it: return "Esci da EuroLeague Courtside"
+        case .es: return "Salir de EuroLeague Courtside"
+        case .el: return "Τερματισμός EuroLeague Courtside"
+        }
+    }
+
+    public var languageFieldLabel: String {
+        switch language {
+        case .en: return "Language"
+        case .de: return "Sprache"
+        case .fr: return "Langue"
+        case .it: return "Lingua"
+        case .es: return "Idioma"
+        case .el: return "Γλώσσα"
+        }
+    }
+
+    public var appearanceFieldLabel: String {
+        switch language {
+        case .en: return "Appearance"
+        case .de: return "Darstellung"
+        case .fr: return "Apparence"
+        case .it: return "Aspetto"
+        case .es: return "Apariencia"
+        case .el: return "Εμφάνιση"
+        }
+    }
+
+    public var widgetsSectionTitle: String {
+        switch language {
+        case .en: return "macOS Desktop & Notification Center Widgets"
+        case .de: return "macOS Schreibtisch- & Mitteilungszentrale-Widgets"
+        case .fr: return "Widgets Bureau & Centre de notifications macOS"
+        case .it: return "Widget Scrivania e Centro Notifiche macOS"
+        case .es: return "Widgets de Escritorio y Centro de notificaciones macOS"
+        case .el: return "Widgets Επιφάνειας Εργασίας & Κέντρου Ειδοποιήσεων macOS"
+        }
+    }
+
+    public var addWidgetFieldLabel: String {
+        switch language {
+        case .en: return "Add Native Widget"
+        case .de: return "Widget hinzufügen"
+        case .fr: return "Ajouter un Widget"
+        case .it: return "Aggiungi Widget"
+        case .es: return "Añadir Widget"
+        case .el: return "Προσθήκη Widget"
+        }
+    }
+
+    public var addWidgetHintText: String {
+        switch language {
+        case .en: return "Right-click Desktop → Edit Widgets… → EuroLeague Courtside"
+        case .de: return "Rechtsklick auf Schreibtisch → Widgets bearbeiten… → EuroLeague Courtside"
+        case .fr: return "Clic droit sur le Bureau → Modifier les widgets… → EuroLeague Courtside"
+        case .it: return "Clic destro sulla Scrivania → Modifica widget… → EuroLeague Courtside"
+        case .es: return "Clic derecho en el Escritorio → Editar widgets… → EuroLeague Courtside"
+        case .el: return "Δεξί κλικ στην Επιφάνεια Εργασίας → Επεξεργασία widgets… → EuroLeague Courtside"
+        }
+    }
+
+    public var availableWidgetsFieldLabel: String {
+        switch language {
+        case .en: return "Available Widgets"
+        case .de: return "Verfügbare Widgets"
+        case .fr: return "Widgets disponibles"
+        case .it: return "Widget disponibili"
+        case .es: return "Widgets disponibles"
+        case .el: return "Διαθέσιμα Widgets"
+        }
+    }
+
+    public var refreshWidgetsButtonLabel: String {
+        switch language {
+        case .en: return "Refresh Widgets"
+        case .de: return "Widgets aktualisieren"
+        case .fr: return "Actualiser les widgets"
+        case .it: return "Aggiorna widget"
+        case .es: return "Actualizar widgets"
+        case .el: return "Ανανέωση Widgets"
+        }
+    }
+
+    public var installInAppsForWidgetsLabel: String {
+        switch language {
+        case .en: return "Install in /Applications to Enable Widgets"
+        case .de: return "In /Applications installieren für Widgets"
+        case .fr: return "Installer dans /Applications pour les widgets"
+        case .it: return "Installa in /Applications per attivare i widget"
+        case .es: return "Instalar en /Applications para activar widgets"
+        case .el: return "Εγκατάσταση στο /Applications για Widgets"
+        }
+    }
+
+    public var installedVersionFieldLabel: String {
+        switch language {
+        case .en: return "Installed Version"
+        case .de: return "Installierte Version"
+        case .fr: return "Version installée"
+        case .it: return "Versione installata"
+        case .es: return "Versión instalada"
+        case .el: return "Εγκατεστημένη έκδοση"
+        }
+    }
+
+    public var statusFieldLabel: String {
+        switch language {
+        case .en: return "Status"
+        case .de: return "Status"
+        case .fr: return "État"
+        case .it: return "Stato"
+        case .es: return "Estado"
+        case .el: return "Κατάσταση"
+        }
+    }
+
+    public var checkingUpdatesLabel: String {
+        switch language {
+        case .en: return "Checking GitHub Releases…"
+        case .de: return "Suche auf GitHub Releases…"
+        case .fr: return "Vérification sur GitHub Releases…"
+        case .it: return "Controllo GitHub Releases…"
+        case .es: return "Comprobando GitHub Releases…"
+        case .el: return "Έλεγχος στο GitHub Releases…"
+        }
+    }
+
+    public var updateAvailablePrefix: String {
+        switch language {
+        case .en: return "Update Available"
+        case .de: return "Update verfügbar"
+        case .fr: return "Mise à jour disponible"
+        case .it: return "Aggiornamento disponibile"
+        case .es: return "Actualización disponible"
+        case .el: return "Διαθέσιμη ενημέρωση"
+        }
+    }
+
+    public var updateAndRelaunchPrefix: String {
+        switch language {
+        case .en: return "Update & Relaunch"
+        case .de: return "Aktualisieren & Neu starten"
+        case .fr: return "Mettre à jour & Relancer"
+        case .it: return "Aggiorna e Riavvia"
+        case .es: return "Actualizar y Reiniciar"
+        case .el: return "Ενημέρωση & Επανεκκίνηση"
+        }
+    }
+
+    public var updatingNowLabel: String {
+        switch language {
+        case .en: return "Updating…"
+        case .de: return "Aktualisiere…"
+        case .fr: return "Mise à jour…"
+        case .it: return "Aggiornamento…"
+        case .es: return "Actualizando…"
+        case .el: return "Ενημέρωση…"
+        }
+    }
+
+    public var statPpgLabel: String {
+        switch language {
+        case .en: return "Points Per Game (PPG)"
+        case .de: return "Punkte pro Spiel (PPG)"
+        case .fr: return "Points par Match (PPG)"
+        case .it: return "Punti a Partita (PPG)"
+        case .es: return "Puntos por Partido (PPG)"
+        case .el: return "Πόντοι ανά Αγώνα (PPG)"
+        }
+    }
+
+    public var statOrtgLabel: String {
+        switch language {
+        case .en: return "Offensive Rating (ORtg)"
+        case .de: return "Offensiv-Rating (ORtg)"
+        case .fr: return "Efficacité Offensive (ORtg)"
+        case .it: return "Offensive Rating (ORtg)"
+        case .es: return "Rating Ofensivo (ORtg)"
+        case .el: return "Επιθετική Αξιολόγηση (ORtg)"
+        }
+    }
+
+    public var statDrtgLabel: String {
+        switch language {
+        case .en: return "Defensive Rating (Lower = Better)"
+        case .de: return "Defensiv-Rating (Niedriger = Besser)"
+        case .fr: return "Efficacité Défensive (Bas = Mieux)"
+        case .it: return "Defensive Rating (Più basso = Meglio)"
+        case .es: return "Rating Defensivo (Menor = Mejor)"
+        case .el: return "Αμυντική Αξιολόγηση (Χαμηλότερο = Καλύτερο)"
+        }
+    }
+
+    public var statThreePtPctLabel: String {
+        switch language {
+        case .en: return "3-Point %"
+        case .de: return "Dreierquote (3P%)"
+        case .fr: return "Réussite à 3 Points (%)"
+        case .it: return "Percentuale da 3 Punti (%)"
+        case .es: return "Acierto en Triples (3P%)"
+        case .el: return "Ποσοστό Τριπόντων (3P%)"
+        }
+    }
+
+    public var statTwoPtPctLabel: String {
+        switch language {
+        case .en: return "2-Point %"
+        case .de: return "Zweierquote (2P%)"
+        case .fr: return "Réussite à 2 Points (%)"
+        case .it: return "Percentuale da 2 Punti (%)"
+        case .es: return "Acierto de 2 Puntos (2P%)"
+        case .el: return "Ποσοστό Διπόντων (2P%)"
+        }
+    }
+
+    public var statReboundRateLabel: String {
+        switch language {
+        case .en: return "Rebound Rate %"
+        case .de: return "Rebound-Quote %"
+        case .fr: return "Taux de Rebonds %"
+        case .it: return "Percentuale Rimbalzi %"
+        case .es: return "Tasa de Rebotes %"
+        case .el: return "Ποσοστό Ριμπάουντ %"
+        }
+    }
 }
 
 public enum CourtsideTranslations {

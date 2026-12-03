@@ -2,8 +2,8 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-VERSION_NAME="${1:-2.0.1}"
-BUILD_NUMBER="${2:-39}"
+VERSION_NAME="${1:-2.0.2}"
+BUILD_NUMBER="${2:-40}"
 
 APP_NAME="EuroLeague Courtside"
 BUNDLE_DIR="${ROOT_DIR}/macos/dist/${APP_NAME}.app"

@@ -114,7 +114,7 @@ struct MacSettingsWindowView: View {
                         Text("\(lang.flagEmoji)  \(lang.nativeName)").tag(lang)
                     }
                 } label: {
-                    Label("Language", systemImage: "globe")
+                    Label(vm.strings.languageFieldLabel, systemImage: "globe")
                 }
             }
 
@@ -126,19 +126,19 @@ struct MacSettingsWindowView: View {
                     Text(vm.strings.lightModeLabel).tag(AppThemeMode.light)
                     Text(vm.strings.darkModeLabel).tag(AppThemeMode.dark)
                 } label: {
-                    Label("Appearance", systemImage: "paintbrush")
+                    Label(vm.strings.appearanceFieldLabel, systemImage: "paintbrush")
                 }
                 .pickerStyle(.inline)
             }
 
-            Section("macOS Desktop & Notification Center Widgets") {
-                LabeledContent("Add Native Widget") {
-                    Text("Right-click Desktop → Edit Widgets… → EuroLeague Courtside")
+            Section(vm.strings.widgetsSectionTitle) {
+                LabeledContent(vm.strings.addWidgetFieldLabel) {
+                    Text(vm.strings.addWidgetHintText)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.secondary)
                 }
 
-                LabeledContent("Available Widgets") {
+                LabeledContent(vm.strings.availableWidgetsFieldLabel) {
                     Text("Courtside Live & Matchday (S, M, L) • EuroLeague Standings (M, L)")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
@@ -149,7 +149,7 @@ struct MacSettingsWindowView: View {
                         Button {
                             vm.reloadNativeMacWidgets()
                         } label: {
-                            Label("Refresh Widgets", systemImage: "arrow.clockwise")
+                            Label(vm.strings.refreshWidgetsButtonLabel, systemImage: "arrow.clockwise")
                                 .singleLinePill()
                         }
 
@@ -157,7 +157,7 @@ struct MacSettingsWindowView: View {
                             Button {
                                 vm.moveBundleToApplicationsAndRelaunch()
                             } label: {
-                                Label("Install in /Applications to Enable Widgets", systemImage: "folder.badge.plus")
+                                Label(vm.strings.installInAppsForWidgetsLabel, systemImage: "folder.badge.plus")
                                     .singleLinePill()
                             }
                             .buttonStyle(.borderedProminent)
@@ -234,8 +234,8 @@ struct MacSettingsWindowView: View {
     private var updatesSettingsPane: some View {
         let statusLine: String = {
             switch vm.updateResult.status {
-            case .checking: return "Checking GitHub Releases…"
-            case .updateAvailable: return "🚀 Update Available: v\(vm.updateResult.latestVersionName)"
+            case .checking: return vm.strings.checkingUpdatesLabel
+            case .updateAvailable: return "🚀 \(vm.strings.updateAvailablePrefix): v\(vm.updateResult.latestVersionName)"
             case .error: return "⚠️ \(vm.updateResult.errorMessage ?? "Unreachable")"
             default: return "\(vm.strings.upToDateLabel) (v\(vm.installedVersionString))"
             }
@@ -243,7 +243,7 @@ struct MacSettingsWindowView: View {
 
         return Form {
             Section(vm.strings.updateSectionTitle) {
-                LabeledContent("Installed Version") {
+                LabeledContent(vm.strings.installedVersionFieldLabel) {
                     Text("v\(vm.installedVersionString) (Build \(CourtsideLiveEngine.currentBuildNumber))")
                         .font(.system(size: 12, weight: .bold, design: .monospaced))
                         .foregroundStyle(palette.euroLeagueOrange)
@@ -257,7 +257,7 @@ struct MacSettingsWindowView: View {
                     )
                 )
 
-                LabeledContent("Status") {
+                LabeledContent(vm.strings.statusFieldLabel) {
                     HStack(spacing: 6) {
                         if vm.updateResult.status == .checking {
                             ProgressView().controlSize(.small)
@@ -281,7 +281,7 @@ struct MacSettingsWindowView: View {
                             Button {
                                 Task { await vm.installAndRelaunchMacUpdate() }
                             } label: {
-                                Text(vm.isInstallingUpdate ? "⏳ Updating…" : "⚡ Update & Relaunch v\(vm.updateResult.latestVersionName)")
+                                Text(vm.isInstallingUpdate ? "⏳ \(vm.strings.updatingNowLabel)" : "⚡ \(vm.strings.updateAndRelaunchPrefix) v\(vm.updateResult.latestVersionName)")
                                     .singleLinePill()
                             }
                             .buttonStyle(.borderedProminent)
@@ -499,7 +499,7 @@ struct GameRemindersSheet: View {
                 Button {
                     vm.reminderSheetGame = nil
                 } label: {
-                    Text("Done")
+                    Text(vm.strings.doneButtonLabel)
                         .singleLinePill()
                 }
                 .buttonStyle(.borderedProminent)

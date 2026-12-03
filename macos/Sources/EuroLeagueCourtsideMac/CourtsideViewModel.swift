@@ -356,11 +356,34 @@ final class CourtsideViewModel: ObservableObject {
         updateReminders(for: game, reminders: current)
     }
 
-    func openGameInMatchCenter(gameId: String, round: Int) {
+    func openGameInMatchCenter(gameId: String, round: Int, courtTab: Int? = nil) {
         selectedRound = min(max(round, 1), 38)
         selectedGameId = gameId
+        inspectedShot = nil
+        if let courtTab {
+            activeCourtTab = courtTab
+        }
         selectedPlayerProfile = nil
         selectedTab = .matchCenter
+        if let target = games.first(where: { $0.id == gameId }) {
+            Task { await refreshSelectedGameFullGamecast(target) }
+        }
+    }
+
+    func selectAndRefreshGameInMatchCenter(_ game: EuroLeagueGame, courtTab: Int? = nil, showFeedbackToast: Bool = false) {
+        selectedGameId = game.id
+        inspectedShot = nil
+        if let courtTab {
+            activeCourtTab = courtTab
+        }
+        Task {
+            await refreshSelectedGameFullGamecast(game)
+            if showFeedbackToast {
+                let updated = games.first(where: { $0.id == game.id }) ?? game
+                let scoreStr = updated.status == .upcoming ? "" : " \(updated.homeScore):\(updated.awayScore)"
+                showToast("✓ \(updated.homeTeam.code) vs \(updated.awayTeam.code)\(scoreStr) • \(strings.liveSyncButton.replacingOccurrences(of: "⚡ ", with: ""))")
+            }
+        }
     }
 
     func resolvePlayerProfile(playerId: String, playerName: String, teamId: String) -> PlayerProfile? {
