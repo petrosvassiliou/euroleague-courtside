@@ -996,6 +996,15 @@ class EuroLeagueCourtsideUnitTest {
         assertFalse(com.euroleague.courtside.ui.navigation.isAndroidPhoneViewport(isCompactWidth = false, smallestScreenWidthDp = 600))
         assertFalse(com.euroleague.courtside.ui.navigation.isAndroidPhoneViewport(isCompactWidth = false, smallestScreenWidthDp = 840))
         assertFalse(com.euroleague.courtside.ui.navigation.isAndroidPhoneViewport(isCompactWidth = false, smallestScreenWidthDp = 1080))
+
+        // Unfolded Android Foldables (Pixel 11 Fold ~848x882, Galaxy Z Fold ~768x880, or active FoldingFeature) -> Hamburger Menu Drawer
+        assertTrue(com.euroleague.courtside.ui.navigation.shouldUseFoldableHamburgerDrawer(isCompactWidth = false, hasFoldingFeature = true, screenWidthDp = 848, screenHeightDp = 882))
+        assertTrue(com.euroleague.courtside.ui.navigation.shouldUseFoldableHamburgerDrawer(isCompactWidth = false, hasFoldingFeature = false, screenWidthDp = 848, screenHeightDp = 882))
+        assertTrue(com.euroleague.courtside.ui.navigation.shouldUseFoldableHamburgerDrawer(isCompactWidth = false, hasFoldingFeature = false, screenWidthDp = 768, screenHeightDp = 880))
+        // Wide landscape laptop/desktop (>= 1040dp wide, 16:10 aspect, no FoldingFeature) -> preserves desktop left sidebar
+        assertFalse(com.euroleague.courtside.ui.navigation.shouldUseFoldableHamburgerDrawer(isCompactWidth = false, hasFoldingFeature = false, screenWidthDp = 1440, screenHeightDp = 900))
+        // Compact phone / folded cover screen -> uses compact layout (with top-left hamburger trigger inside CourtsideMobileTopBar)
+        assertFalse(com.euroleague.courtside.ui.navigation.shouldUseFoldableHamburgerDrawer(isCompactWidth = true, hasFoldingFeature = false, screenWidthDp = 393, screenHeightDp = 852))
     }
 
     @Test

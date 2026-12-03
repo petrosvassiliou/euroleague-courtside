@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -114,6 +115,7 @@ fun MatchCenterScreen(
     favoriteTeamIds: Set<String>,
     hingeInBookPosture: Boolean,
     isCompact: Boolean = false,
+    useFoldableHeader: Boolean = false,
     notificationManager: EuroLeagueNotificationManager,
     onPreviousRound: () -> Unit,
     onNextRound: () -> Unit,
@@ -284,26 +286,28 @@ fun MatchCenterScreen(
                         .fillMaxSize()
                         .padding(end = if (isCompact) 0.dp else 12.dp)
                 ) {
-                    // Clean Header + Wide Search Box (stacked full-width on phone, side-by-side on tablet/laptop)
-                    if (isCompact) {
+                    // Clean Header + Wide Search Box (full-width search on phone & foldable header mode, side-by-side on wide desktop)
+                    if (isCompact || useFoldableHeader) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(bottom = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = strings.matchCenterTitle,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = CourtsideDesignTokens.PrimaryText
-                            )
+                            if (isCompact && !useFoldableHeader) {
+                                Text(
+                                    text = strings.matchCenterTitle,
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = CourtsideDesignTokens.PrimaryText
+                                )
+                            }
                             OutlinedTextField(
                                 value = searchQuery,
                                 onValueChange = { searchQuery = it },
                                 placeholder = {
                                     Text(
-                                        text = "${strings.searchPlaceholder} (Team, Code, City)...",
+                                        text = "${strings.searchPlaceholder}…",
                                         fontSize = 13.sp,
                                         color = CourtsideDesignTokens.MutedText,
                                         maxLines = 1,
@@ -336,7 +340,7 @@ fun MatchCenterScreen(
                                     color = CourtsideDesignTokens.PrimaryText,
                                     fontSize = 13.sp
                                 ),
-                                shape = RoundedCornerShape(12.dp),
+                                shape = RoundedCornerShape(14.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
                                     focusedContainerColor = CourtsideDesignTokens.PillSurface,
                                     unfocusedContainerColor = CourtsideDesignTokens.PillSurface,
@@ -370,7 +374,7 @@ fun MatchCenterScreen(
                                 onValueChange = { searchQuery = it },
                                 placeholder = {
                                     Text(
-                                        text = "${strings.searchPlaceholder} (Team, Code, City)...",
+                                        text = "${strings.searchPlaceholder}…",
                                         fontSize = 13.sp,
                                         color = CourtsideDesignTokens.MutedText,
                                         maxLines = 1,
@@ -1845,7 +1849,7 @@ private fun DualToneScoreboardBanner(
     onTriggerCloseGameAlert: () -> Unit
 ) {
     val strings = LocalCourtsideStrings.current
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(18.dp))
@@ -1862,6 +1866,7 @@ private fun DualToneScoreboardBanner(
             .clickable { onExportCalendar() }
             .padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = 12.dp)
     ) {
+        val stackClubCrestAboveName = isCompact || maxWidth < 480.dp
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -1896,37 +1901,60 @@ private fun DualToneScoreboardBanner(
                 )
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(if (isCompact) 8.dp else 10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    com.euroleague.courtside.ui.theme.CourtsideClubCrest(
-                        team = game.homeTeam,
-                        size = if (isCompact) 32.dp else 38.dp
-                    )
-                    Text(
-                        text = game.homeTeam.name,
-                        color = CourtsideDesignTokens.PrimaryText,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = if (isCompact) 12.sp else 13.sp,
-                        lineHeight = 15.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (stackClubCrestAboveName) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        com.euroleague.courtside.ui.theme.CourtsideClubCrest(
+                            team = game.homeTeam,
+                            size = 38.dp
+                        )
+                        Spacer(modifier = Modifier.height(5.dp))
+                        Text(
+                            text = game.homeTeam.name,
+                            color = CourtsideDesignTokens.PrimaryText,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp,
+                            lineHeight = 14.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        com.euroleague.courtside.ui.theme.CourtsideClubCrest(
+                            team = game.homeTeam,
+                            size = 38.dp
+                        )
+                        Text(
+                            text = game.homeTeam.name,
+                            color = CourtsideDesignTokens.PrimaryText,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            lineHeight = 15.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 if (game.status == GameStatus.UPCOMING) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(horizontal = 6.dp)
+                        modifier = Modifier.padding(horizontal = 8.dp)
                     ) {
                         Text(
                             text = "VS",
@@ -1944,14 +1972,14 @@ private fun DualToneScoreboardBanner(
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 10.dp),
-                        modifier = Modifier.padding(horizontal = 6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 8.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp)
                     ) {
                         Text(
                             text = game.homeScore.toString(),
                             color = CourtsideDesignTokens.PrimaryText,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = if (isCompact) 22.sp else 28.sp
+                            fontSize = if (isCompact) 22.sp else 27.sp
                         )
                         Text(
                             text = ":",
@@ -1963,32 +1991,55 @@ private fun DualToneScoreboardBanner(
                             text = game.awayScore.toString(),
                             color = CourtsideDesignTokens.PrimaryText,
                             fontWeight = FontWeight.ExtraBold,
-                            fontSize = if (isCompact) 22.sp else 28.sp
+                            fontSize = if (isCompact) 22.sp else 27.sp
                         )
                     }
                 }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = game.awayTeam.name,
-                        color = CourtsideDesignTokens.PrimaryText,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = if (isCompact) 12.sp else 13.sp,
-                        lineHeight = 15.sp,
-                        textAlign = TextAlign.End,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    Spacer(modifier = Modifier.width(if (isCompact) 8.dp else 10.dp))
-                    com.euroleague.courtside.ui.theme.CourtsideClubCrest(
-                        team = game.awayTeam,
-                        size = if (isCompact) 32.dp else 38.dp
-                    )
+                if (stackClubCrestAboveName) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        com.euroleague.courtside.ui.theme.CourtsideClubCrest(
+                            team = game.awayTeam,
+                            size = 38.dp
+                        )
+                        Spacer(modifier = Modifier.height(5.dp))
+                        Text(
+                            text = game.awayTeam.name,
+                            color = CourtsideDesignTokens.PrimaryText,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp,
+                            lineHeight = 14.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.End,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = game.awayTeam.name,
+                            color = CourtsideDesignTokens.PrimaryText,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.sp,
+                            lineHeight = 15.sp,
+                            textAlign = TextAlign.End,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(modifier = Modifier.width(10.dp))
+                        com.euroleague.courtside.ui.theme.CourtsideClubCrest(
+                            team = game.awayTeam,
+                            size = 38.dp
+                        )
+                    }
                 }
             }
         }
@@ -2188,53 +2239,59 @@ private fun SortableBoxscoreTable(
         ) {
             Text(
                 text = strings.playerColumn,
-                modifier = Modifier.weight(2.8f),
+                modifier = Modifier.weight(3.8f),
                 color = CourtsideDesignTokens.MutedText,
-                fontSize = 12.sp
+                fontSize = 11.5.sp
             )
             BoxscoreSortColumn.entries.forEach { col ->
                 val isPir = col == BoxscoreSortColumn.PIR
                 Text(
                     text = if (isPir) "PIR ⌄" else col.name,
                     modifier = Modifier
-                        .weight(1f)
+                        .weight(if (isPir) 1.05f else 0.85f)
                         .clickable { onSortChange(col) }
                         .pointerHoverIcon(PointerIcon.Hand),
                     textAlign = if (isPir) TextAlign.End else TextAlign.Center,
                     color = if (isPir || sortColumn == col) CourtsideDesignTokens.EuroLeagueOrange else CourtsideDesignTokens.MutedText,
                     fontWeight = if (isPir || sortColumn == col) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = 12.sp
+                    fontSize = 11.sp,
+                    maxLines = 1
                 )
             }
         }
 
         HorizontalDivider(color = CourtsideDesignTokens.SubtleGlassBorder)
 
-        LazyColumn(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 16.dp)
+        ) {
             itemsIndexed(stats, key = { index, item -> "${item.teamId}_${item.playerId}_$index" }) { index, row ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onClickPlayer(row) }
                         .pointerHoverIcon(PointerIcon.Hand)
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "${index + 1}. #${row.jerseyNumber} ${row.playerName}",
-                        modifier = Modifier.weight(3.2f).padding(end = 4.dp),
+                        modifier = Modifier.weight(3.8f).padding(end = 4.dp),
                         color = CourtsideDesignTokens.SecondaryText,
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    StatValueCell(row.points.toString(), Modifier.weight(1f))
-                    StatValueCell(row.totalRebounds.toString(), Modifier.weight(1f))
-                    StatValueCell(row.assists.toString(), Modifier.weight(1f))
-                    StatValueCell(row.steals.toString(), Modifier.weight(1f))
-                    StatValueCell(row.blocks.toString(), Modifier.weight(1f))
+                    StatValueCell(row.points.toString(), Modifier.weight(0.85f))
+                    StatValueCell(row.totalRebounds.toString(), Modifier.weight(0.85f))
+                    StatValueCell(row.assists.toString(), Modifier.weight(0.85f))
+                    StatValueCell(row.steals.toString(), Modifier.weight(0.85f))
+                    StatValueCell(row.blocks.toString(), Modifier.weight(0.85f))
                     Text(
                         text = row.pir.toString(),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1.05f),
                         textAlign = TextAlign.End,
                         color = CourtsideDesignTokens.EuroLeagueOrange,
                         fontWeight = FontWeight.ExtraBold,

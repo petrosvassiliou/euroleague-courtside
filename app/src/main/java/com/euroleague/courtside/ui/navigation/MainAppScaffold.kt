@@ -17,16 +17,22 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -41,17 +47,26 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.SportsBasketball
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.rememberDrawerState
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -160,6 +175,26 @@ internal fun shouldUseSingleColumnMobileLayout(widthClass: WindowWidthSizeClass)
 
 internal fun isAndroidPhoneViewport(isCompactWidth: Boolean, smallestScreenWidthDp: Int): Boolean =
     isCompactWidth || smallestScreenWidthDp < 600
+
+/**
+ * Unfolded Android foldables (e.g. Pixel 11 Fold, Galaxy Z Fold, OnePlus Open ~740..960dp near-square
+ * inner displays or devices reporting a physical FoldingFeature) and medium-width displays replace
+ * the permanent left sidebar with a collapsible Hamburger Menu (`ModalNavigationDrawer`) so dual-pane
+ * courtside screens get 100% of the horizontal screen width.
+ */
+internal fun shouldUseFoldableHamburgerDrawer(
+    isCompactWidth: Boolean,
+    hasFoldingFeature: Boolean,
+    screenWidthDp: Int,
+    screenHeightDp: Int
+): Boolean {
+    if (isCompactWidth) return false
+    if (hasFoldingFeature) return true
+    val minDim = minOf(screenWidthDp, screenHeightDp).coerceAtLeast(1)
+    val maxDim = maxOf(screenWidthDp, screenHeightDp)
+    val aspectRatio = maxDim.toFloat() / minDim.toFloat()
+    return screenWidthDp < 1040 || aspectRatio < 1.32f
+}
 
 enum class CourtsideDestination(
     val title: String,
@@ -368,6 +403,7 @@ fun MainAppScaffold(
         }
     }
 
+    var hasFoldingFeature by remember { mutableStateOf(false) }
     var isBookPosture by remember { mutableStateOf(false) }
     var isTableTopPosture by remember { mutableStateOf(false) }
 
@@ -375,6 +411,7 @@ fun MainAppScaffold(
         val activity = context as? Activity ?: return@LaunchedEffect
         WindowInfoTracker.getOrCreate(activity).windowLayoutInfo(activity).collect { layoutInfo ->
             val fold = layoutInfo.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull()
+            hasFoldingFeature = fold != null
             isBookPosture = fold?.state == FoldingFeature.State.HALF_OPENED &&
                     fold.orientation == FoldingFeature.Orientation.VERTICAL
             isTableTopPosture = fold?.state == FoldingFeature.State.HALF_OPENED &&
@@ -387,6 +424,17 @@ fun MainAppScaffold(
     val isCompact = shouldUseSingleColumnMobileLayout(widthClass)
     val configuration = LocalConfiguration.current
     val isPhoneDevice = isAndroidPhoneViewport(isCompact, configuration.smallestScreenWidthDp)
+    val useFoldableHamburgerDrawer = shouldUseFoldableHamburgerDrawer(
+        isCompactWidth = isCompact,
+        hasFoldingFeature = hasFoldingFeature,
+        screenWidthDp = configuration.screenWidthDp,
+        screenHeightDp = configuration.screenHeightDp
+    )
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+
+    BackHandler(enabled = drawerState.isOpen) {
+        scope.launch { drawerState.close() }
+    }
 
     var isLiveSyncing by remember { mutableStateOf(false) }
 
@@ -479,25 +527,40 @@ fun MainAppScaffold(
         LocalAppLanguage provides activeLanguage,
         LocalCourtsideStrings provides strings
     ) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = drawerState.isOpen,
+            drawerContent = {
+                CourtsideNavigationDrawerSheet(
+                    currentDestination = currentDestination,
+                    activeLanguage = activeLanguage,
+                    activeThemeMode = activeThemeMode,
+                    strings = strings,
+                    isSyncing = isLiveSyncing,
+                    onSelectDestination = { dest ->
+                        navigateToDestination(dest)
+                        scope.launch { drawerState.close() }
+                    },
+                    onSelectLanguage = onChangeLanguage,
+                    onToggleThemeMode = { onChangeThemeMode(activeThemeMode.toggled()) },
+                    onLiveRefresh = triggerLiveSync,
+                    onCloseDrawer = { scope.launch { drawerState.close() } }
+                )
+            }
+        ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(CourtsideDesignTokens.ShellObsidian)
-                .then(
-                    if (isPhoneDevice) {
-                        Modifier
-                            .statusBarsPadding()
-                            .displayCutoutPadding()
-                    } else {
-                        Modifier
-                    }
-                )
                 .focusRequester(focusRequester)
                 .focusTarget()
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                     val ctrlOrCmd = event.isCtrlPressed || event.isMetaPressed
                     when {
+                        event.key == Key.Escape && drawerState.isOpen -> {
+                            scope.launch { drawerState.close() }; true
+                        }
                         event.key == Key.Escape &&
                             currentDestination == CourtsideDestination.STANDINGS_PLAYOFFS &&
                             selectedStandingsTeamId != null -> {
@@ -545,6 +608,7 @@ fun MainAppScaffold(
                     activeThemeMode = activeThemeMode,
                     isSyncing = isLiveSyncing,
                     updateInfo = updateInfo,
+                    onOpenHamburgerDrawer = { scope.launch { drawerState.open() } },
                     onToggleThemeMode = { onChangeThemeMode(activeThemeMode.toggled()) },
                     onCycleLanguage = {
                         val nextIdx = (AppLanguage.entries.indexOf(activeLanguage) + 1) % AppLanguage.entries.size
@@ -559,11 +623,39 @@ fun MainAppScaffold(
                         }
                     }
                 )
+            } else if (useFoldableHamburgerDrawer) {
+                CourtsideFoldableTopBar(
+                    currentDestination = currentDestination,
+                    strings = strings,
+                    activeLanguage = activeLanguage,
+                    activeThemeMode = activeThemeMode,
+                    isSyncing = isLiveSyncing,
+                    updateInfo = updateInfo,
+                    onOpenHamburgerDrawer = { scope.launch { drawerState.open() } },
+                    onOpenQuickSearch = { showQuickJumpModal = true },
+                    onSelectLanguage = onChangeLanguage,
+                    onToggleThemeMode = { onChangeThemeMode(activeThemeMode.toggled()) },
+                    onLiveRefresh = triggerLiveSync,
+                    onVersionClick = {
+                        if (updateInfo.status == UpdateStatus.UPDATE_AVAILABLE) {
+                            CourtsideAppUpdateManager.launchPlayProtectCompliantUpdate(context, updateInfo)
+                        } else {
+                            triggerManualUpdateCheck()
+                        }
+                    }
+                )
             }
 
-            Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                // Linke Courtside-Sidebar für Desktop (Expanded) & Foldable/Tablet (Medium)
-                if (!isCompact) {
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .then(
+                        if (!isCompact) Modifier.navigationBarsPadding() else Modifier
+                    )
+            ) {
+                // Linke Courtside-Sidebar nur auf breiten Desktop-/Laptop-Bildschirmen (>= 1040dp ohne Foldable-Hinge)
+                if (!isCompact && !useFoldableHamburgerDrawer) {
                     CourtsideLeftSidebar(
                         currentDestination = currentDestination,
                         activeLanguage = activeLanguage,
@@ -578,8 +670,19 @@ fun MainAppScaffold(
                     )
                 }
 
-                // Haupt-Arbeitsbereich inkl. Live-Sync-Status-Hinweis & permanenter Versionsnummer unten rechts
-                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                // Haupt-Arbeitsbereich mit voller horizontaler Breite auf Foldables & sauberem Safe-Area-Abstand
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .then(
+                            if (!isCompact && !useFoldableHamburgerDrawer) {
+                                Modifier.windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                            } else {
+                                Modifier
+                            }
+                        )
+                ) {
                     when (currentDestination) {
                         CourtsideDestination.MY_TEAM -> MyTeamDashboardScreen(
                             primaryTeam = primaryTeam,
@@ -621,6 +724,7 @@ fun MainAppScaffold(
                             favoriteTeamIds = favoriteIds,
                             hingeInBookPosture = isBookPosture,
                             isCompact = isCompact,
+                            useFoldableHeader = useFoldableHamburgerDrawer,
                             notificationManager = notificationManager,
                             onPreviousRound = {
                                 userManuallySelectedRound = true
@@ -982,8 +1086,8 @@ fun MainAppScaffold(
                         }
                     }
 
-                    // Permanente Versionsnummer unten rechts auf Tablet/Laptop (auf Smartphones sitzt sie oben in CourtsideMobileTopBar)
-                    if (!isCompact) {
+                    // Permanente Versionsnummer unten rechts nur auf breiten Desktop-/Laptop-Layouts (auf Smartphones & Foldables sitzt sie oben in der Header-Bar)
+                    if (!isCompact && !useFoldableHamburgerDrawer) {
                         val hasNewUpdate = updateInfo.status == UpdateStatus.UPDATE_AVAILABLE
                         Surface(
                             color = if (hasNewUpdate) Color(0x26059669) else CourtsideDesignTokens.CardSurface,
@@ -1056,6 +1160,7 @@ fun MainAppScaffold(
                 }
             }
         }
+        }
     }
 }
 
@@ -1065,137 +1170,665 @@ private fun CourtsideMobileTopBar(
     activeThemeMode: AppThemeMode,
     isSyncing: Boolean,
     updateInfo: AppUpdateInfo,
+    onOpenHamburgerDrawer: () -> Unit,
     onToggleThemeMode: () -> Unit,
     onCycleLanguage: () -> Unit,
     onLiveRefresh: () -> Unit,
     onVersionClick: () -> Unit
 ) {
     val hasNewUpdate = updateInfo.status == UpdateStatus.UPDATE_AVAILABLE
-    Row(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .background(CourtsideDesignTokens.SidebarObsidian)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.weight(1f)
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(CourtsideDesignTokens.EuroLeagueOrange, Color(0xFFFF3D00))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Surface(
+                    color = CourtsideDesignTokens.ElevatedSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .size(32.dp)
+                        .border(1.dp, Color(0x66FF6600), RoundedCornerShape(10.dp))
+                        .clickable { onOpenHamburgerDrawer() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = "Menu",
+                            tint = CourtsideDesignTokens.EuroLeagueOrange,
+                            modifier = Modifier.size(18.dp)
                         )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.SportsBasketball,
-                    contentDescription = null,
-                    tint = CourtsideDesignTokens.OnAccentText,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-            Text(
-                text = "EuroLeague Courtside",
-                color = CourtsideDesignTokens.PrimaryText,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 14.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+                    }
+                }
 
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Surface(
-                color = if (hasNewUpdate) Color(0x3300E676) else CourtsideDesignTokens.ElevatedSurface,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .border(
-                        1.dp,
-                        if (hasNewUpdate) CourtsideDesignTokens.NeonMadeGreen else Color(0x38FF6600),
-                        RoundedCornerShape(8.dp)
-                    )
-                    .clickable { onVersionClick() }
-            ) {
-                Text(
-                    text = if (hasNewUpdate) "🚀 v${updateInfo.latestVersionName}" else "v${BuildConfig.VERSION_NAME}",
-                    color = if (hasNewUpdate) CourtsideDesignTokens.NeonMadeGreen else CourtsideDesignTokens.SecondaryText,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                )
-            }
-
-            Surface(
-                color = CourtsideDesignTokens.ElevatedSurface,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .border(1.dp, Color(0x55FF6600), RoundedCornerShape(8.dp))
-                    .clickable { onToggleThemeMode() }
-            ) {
-                Text(
-                    text = if (activeThemeMode.isLight) "☀️" else "🌙",
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
-                )
-            }
-
-            Surface(
-                color = CourtsideDesignTokens.ElevatedSurface,
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .border(1.dp, Color(0x55FF6600), RoundedCornerShape(8.dp))
-                    .clickable { onCycleLanguage() }
-            ) {
-                Text(
-                    text = "${activeLanguage.flagEmoji} ${activeLanguage.shortLabel}",
-                    color = CourtsideDesignTokens.PrimaryText,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
-                )
-            }
-
-            Surface(
-                color = if (isSyncing) Color(0x40FF6600) else Color(0x24FF6600),
-                shape = RoundedCornerShape(8.dp),
-                modifier = Modifier
-                    .border(
-                        1.dp,
-                        if (isSyncing) CourtsideDesignTokens.EuroLeagueOrange else Color(0x88FF6600),
-                        RoundedCornerShape(8.dp)
-                    )
-                    .clickable(enabled = !isSyncing) { onLiveRefresh() }
-            ) {
                 Box(
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(CourtsideDesignTokens.EuroLeagueOrange, Color(0xFFFF3D00))
+                            )
+                        ),
                     contentAlignment = Alignment.Center
                 ) {
-                    if (isSyncing) {
-                        CircularProgressIndicator(
-                            color = CourtsideDesignTokens.EuroLeagueOrange,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(13.dp)
+                    Icon(
+                        imageVector = Icons.Default.SportsBasketball,
+                        contentDescription = null,
+                        tint = CourtsideDesignTokens.OnAccentText,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Text(
+                    text = "Courtside",
+                    color = CourtsideDesignTokens.PrimaryText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Surface(
+                    color = if (hasNewUpdate) Color(0x3300E676) else CourtsideDesignTokens.ElevatedSurface,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .border(
+                            1.dp,
+                            if (hasNewUpdate) CourtsideDesignTokens.NeonMadeGreen else Color(0x38FF6600),
+                            RoundedCornerShape(8.dp)
                         )
-                    } else {
+                        .clickable { onVersionClick() }
+                ) {
+                    Text(
+                        text = if (hasNewUpdate) "🚀 v${updateInfo.latestVersionName}" else "v${BuildConfig.VERSION_NAME}",
+                        color = if (hasNewUpdate) CourtsideDesignTokens.NeonMadeGreen else CourtsideDesignTokens.SecondaryText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                    )
+                }
+
+                Surface(
+                    color = CourtsideDesignTokens.ElevatedSurface,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .border(1.dp, Color(0x55FF6600), RoundedCornerShape(8.dp))
+                        .clickable { onToggleThemeMode() }
+                ) {
+                    Text(
+                        text = if (activeThemeMode.isLight) "☀️" else "🌙",
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    )
+                }
+
+                Surface(
+                    color = CourtsideDesignTokens.ElevatedSurface,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .border(1.dp, Color(0x55FF6600), RoundedCornerShape(8.dp))
+                        .clickable { onCycleLanguage() }
+                ) {
+                    Text(
+                        text = "${activeLanguage.flagEmoji} ${activeLanguage.shortLabel}",
+                        color = CourtsideDesignTokens.PrimaryText,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                    )
+                }
+
+                Surface(
+                    color = if (isSyncing) Color(0x40FF6600) else Color(0x24FF6600),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .border(
+                            1.dp,
+                            if (isSyncing) CourtsideDesignTokens.EuroLeagueOrange else Color(0x88FF6600),
+                            RoundedCornerShape(8.dp)
+                        )
+                        .clickable(enabled = !isSyncing) { onLiveRefresh() }
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isSyncing) {
+                            CircularProgressIndicator(
+                                color = CourtsideDesignTokens.EuroLeagueOrange,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        } else {
+                            Text(
+                                text = "⚡ Sync",
+                                color = CourtsideDesignTokens.EuroLeagueOrange,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 10.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        HorizontalDivider(color = CourtsideDesignTokens.SubtleGlassBorder, thickness = 1.dp)
+    }
+}
+
+/**
+ * Corner-optimized Top Header Bar for unfolded Android Foldables (e.g. Pixel 11 Fold) & medium screens:
+ * - Extends `SidebarObsidian` seamlessly behind the status bar (`20:06` clock on top-left) and camera punch-hole / battery on top-right
+ * - Applies `WindowInsets.statusBars.union(WindowInsets.displayCutout)` + `18.dp` horizontal corner padding so rounded display corners
+ *   and system status icons never collide with app controls
+ * - Replaces the permanent 172dp left sidebar with a tactile `☰` Hamburger Menu button opening `CourtsideNavigationDrawerSheet`
+ */
+@Composable
+private fun CourtsideFoldableTopBar(
+    currentDestination: CourtsideDestination,
+    strings: CourtsideStrings,
+    activeLanguage: AppLanguage,
+    activeThemeMode: AppThemeMode,
+    isSyncing: Boolean,
+    updateInfo: AppUpdateInfo,
+    onOpenHamburgerDrawer: () -> Unit,
+    onOpenQuickSearch: () -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onToggleThemeMode: () -> Unit,
+    onLiveRefresh: () -> Unit,
+    onVersionClick: () -> Unit
+) {
+    val hasNewUpdate = updateInfo.status == UpdateStatus.UPDATE_AVAILABLE
+    var showLanguageMenu by remember { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(CourtsideDesignTokens.SidebarObsidian)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Surface(
+                    color = CourtsideDesignTokens.ElevatedSurface,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .border(1.dp, Color(0x77FF6600), RoundedCornerShape(12.dp))
+                        .clickable { onOpenHamburgerDrawer() }
+                        .pointerHoverIcon(PointerIcon.Hand)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Menu,
+                            contentDescription = "Open navigation menu",
+                            tint = CourtsideDesignTokens.EuroLeagueOrange,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(CourtsideDesignTokens.EuroLeagueOrange, Color(0xFFFF3D00))
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SportsBasketball,
+                        contentDescription = null,
+                        tint = CourtsideDesignTokens.OnAccentText,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+
+                Text(
+                    text = "EuroLeague Courtside",
+                    color = CourtsideDesignTokens.PrimaryText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Surface(
+                    color = Color(0x22FF6600),
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.border(1.dp, Color(0x55FF6600), RoundedCornerShape(8.dp))
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = currentDestination.icon,
+                            contentDescription = null,
+                            tint = CourtsideDesignTokens.EuroLeagueOrange,
+                            modifier = Modifier.size(14.dp)
+                        )
                         Text(
-                            text = "⚡ Sync",
+                            text = currentDestination.localizedTitle(strings),
                             color = CourtsideDesignTokens.EuroLeagueOrange,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 10.sp,
-                            maxLines = 1
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    color = CourtsideDesignTokens.ElevatedSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .size(34.dp)
+                        .border(1.dp, CourtsideDesignTokens.SubtleGlassBorder, RoundedCornerShape(10.dp))
+                        .clickable { onOpenQuickSearch() }
+                        .pointerHoverIcon(PointerIcon.Hand)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = strings.searchPlaceholder,
+                            tint = CourtsideDesignTokens.SecondaryText,
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    color = CourtsideDesignTokens.ElevatedSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .border(1.dp, CourtsideDesignTokens.SubtleGlassBorder, RoundedCornerShape(10.dp))
+                        .clickable { onToggleThemeMode() }
+                        .pointerHoverIcon(PointerIcon.Hand)
+                ) {
+                    Text(
+                        text = if (activeThemeMode.isLight) "☀️" else "🌙",
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                }
+
+                Box {
+                    Surface(
+                        color = CourtsideDesignTokens.ElevatedSurface,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .border(1.dp, Color(0x55FF6600), RoundedCornerShape(10.dp))
+                            .clickable { showLanguageMenu = true }
+                            .pointerHoverIcon(PointerIcon.Hand)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                        ) {
+                            Text(
+                                text = "${activeLanguage.flagEmoji} ${activeLanguage.shortLabel}",
+                                color = CourtsideDesignTokens.PrimaryText,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                            Icon(
+                                imageVector = Icons.Default.KeyboardArrowDown,
+                                contentDescription = null,
+                                tint = CourtsideDesignTokens.MutedText,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+
+                    DropdownMenu(
+                        expanded = showLanguageMenu,
+                        onDismissRequest = { showLanguageMenu = false }
+                    ) {
+                        AppLanguage.entries.forEach { lang ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "${lang.flagEmoji}  ${lang.shortLabel}",
+                                        fontWeight = if (lang == activeLanguage) FontWeight.ExtraBold else FontWeight.Medium,
+                                        color = if (lang == activeLanguage) CourtsideDesignTokens.EuroLeagueOrange else CourtsideDesignTokens.PrimaryText
+                                    )
+                                },
+                                onClick = {
+                                    showLanguageMenu = false
+                                    onSelectLanguage(lang)
+                                }
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    color = if (isSyncing) Color(0x40FF6600) else Color(0x24FF6600),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .border(
+                            1.dp,
+                            if (isSyncing) CourtsideDesignTokens.EuroLeagueOrange else Color(0x88FF6600),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable(enabled = !isSyncing) { onLiveRefresh() }
+                        .pointerHoverIcon(PointerIcon.Hand)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        if (isSyncing) {
+                            CircularProgressIndicator(
+                                color = CourtsideDesignTokens.EuroLeagueOrange,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        } else {
+                            Text(
+                                text = "⚡ Sync",
+                                color = CourtsideDesignTokens.EuroLeagueOrange,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 11.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    color = if (hasNewUpdate) Color(0x3300E676) else CourtsideDesignTokens.ElevatedSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .border(
+                            1.dp,
+                            if (hasNewUpdate) CourtsideDesignTokens.NeonMadeGreen else Color(0x38FF6600),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable { onVersionClick() }
+                        .pointerHoverIcon(PointerIcon.Hand)
+                ) {
+                    Text(
+                        text = if (hasNewUpdate) "🚀 v${updateInfo.latestVersionName}" else "v${BuildConfig.VERSION_NAME}",
+                        color = if (hasNewUpdate) CourtsideDesignTokens.NeonMadeGreen else CourtsideDesignTokens.SecondaryText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+        HorizontalDivider(color = CourtsideDesignTokens.SubtleGlassBorder, thickness = 1.dp)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CourtsideNavigationDrawerSheet(
+    currentDestination: CourtsideDestination,
+    activeLanguage: AppLanguage,
+    activeThemeMode: AppThemeMode,
+    strings: CourtsideStrings,
+    isSyncing: Boolean,
+    onSelectDestination: (CourtsideDestination) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
+    onToggleThemeMode: () -> Unit,
+    onLiveRefresh: () -> Unit,
+    onCloseDrawer: () -> Unit
+) {
+    ModalDrawerSheet(
+        drawerContainerColor = CourtsideDesignTokens.SidebarObsidian,
+        drawerContentColor = CourtsideDesignTokens.PrimaryText,
+        drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+        windowInsets = WindowInsets(0, 0, 0, 0),
+        modifier = Modifier.width(288.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
+                .navigationBarsPadding()
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(CourtsideDesignTokens.EuroLeagueOrange, Color(0xFFFF3D00))
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SportsBasketball,
+                                contentDescription = null,
+                                tint = CourtsideDesignTokens.OnAccentText,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "EuroLeague",
+                                color = CourtsideDesignTokens.PrimaryText,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 15.sp
+                            )
+                            Text(
+                                text = "Courtside • v${BuildConfig.VERSION_NAME}",
+                                color = CourtsideDesignTokens.SecondaryText,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = CourtsideDesignTokens.ElevatedSurface,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .size(34.dp)
+                            .border(1.dp, CourtsideDesignTokens.SubtleGlassBorder, RoundedCornerShape(10.dp))
+                            .clickable { onCloseDrawer() }
+                            .pointerHoverIcon(PointerIcon.Hand)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = "Close menu",
+                                tint = CourtsideDesignTokens.SecondaryText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = CourtsideDesignTokens.SubtleGlassBorder)
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    CourtsideDestination.entries.forEach { dest ->
+                        val isSelected = currentDestination == dest
+                        val navTitle = dest.localizedTitle(strings)
+                        Surface(
+                            color = if (isSelected) Color(0x24FF6600) else Color.Transparent,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isSelected) Color(0xAAFF6600) else Color.Transparent,
+                                    shape = RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onSelectDestination(dest) }
+                                .pointerHoverIcon(PointerIcon.Hand)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                Icon(
+                                    imageVector = dest.icon,
+                                    contentDescription = navTitle,
+                                    tint = if (isSelected) CourtsideDesignTokens.EuroLeagueOrange else CourtsideDesignTokens.MutedText,
+                                    modifier = Modifier.size(21.dp)
+                                )
+                                Text(
+                                    text = navTitle,
+                                    color = if (isSelected) CourtsideDesignTokens.PrimaryText else CourtsideDesignTokens.SecondaryText,
+                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                HorizontalDivider(color = CourtsideDesignTokens.SubtleGlassBorder)
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    AppLanguage.entries.forEach { lang ->
+                        val isLangSelected = lang == activeLanguage
+                        Surface(
+                            color = if (isLangSelected) Color(0x33FF6600) else CourtsideDesignTokens.ElevatedSurface,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .border(
+                                    width = 1.dp,
+                                    color = if (isLangSelected) CourtsideDesignTokens.EuroLeagueOrange else CourtsideDesignTokens.SubtleGlassBorder,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .clickable { onSelectLanguage(lang) }
+                                .pointerHoverIcon(PointerIcon.Hand)
+                        ) {
+                            Text(
+                                text = "${lang.flagEmoji} ${lang.shortLabel}",
+                                color = if (isLangSelected) CourtsideDesignTokens.PrimaryText else CourtsideDesignTokens.MutedText,
+                                fontWeight = if (isLangSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                fontSize = 11.sp,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                            )
+                        }
+                    }
+                }
+
+                Surface(
+                    color = CourtsideDesignTokens.ElevatedSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, CourtsideDesignTokens.SubtleGlassBorder, RoundedCornerShape(10.dp))
+                        .clickable { onToggleThemeMode() }
+                        .pointerHoverIcon(PointerIcon.Hand)
+                ) {
+                    Text(
+                        text = if (activeThemeMode.isLight) "☀️ Light • 🌙 Dark" else "🌙 Dark • ☀️ Light",
+                        color = CourtsideDesignTokens.PrimaryText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 8.dp)
+                    )
+                }
+
+                Surface(
+                    color = if (isSyncing) Color(0x40FF6600) else Color(0x24FF6600),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(
+                            width = if (isSyncing) 1.5.dp else 1.dp,
+                            color = if (isSyncing) CourtsideDesignTokens.EuroLeagueOrange else Color(0x66FF6600),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .clickable(enabled = !isSyncing) { onLiveRefresh() }
+                        .pointerHoverIcon(PointerIcon.Hand)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp, horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (isSyncing) {
+                            CircularProgressIndicator(
+                                color = CourtsideDesignTokens.EuroLeagueOrange,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                        }
+                        Text(
+                            text = strings.liveSimButton,
+                            color = CourtsideDesignTokens.EuroLeagueOrange,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -1372,6 +2005,7 @@ private fun CourtsideLeftSidebar(
             .fillMaxHeight()
             .background(CourtsideDesignTokens.SidebarObsidian)
             .border(width = 1.dp, color = CourtsideDesignTokens.SubtleGlassBorder)
+            .windowInsetsPadding(WindowInsets.statusBars.union(WindowInsets.displayCutout))
             .padding(horizontal = 14.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.SpaceBetween,
         horizontalAlignment = if (isExpanded) Alignment.Start else Alignment.CenterHorizontally

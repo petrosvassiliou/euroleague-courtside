@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -121,91 +122,122 @@ internal fun GameRemindersQuickStrip(
     val strings = LocalCourtsideStrings.current
     val allSelected = activeReminders.size == GameReminderType.entries.size
 
-    Row(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(CourtsideDesignTokens.ElevatedSurface)
             .border(1.dp, CourtsideDesignTokens.SubtleGlassBorder, RoundedCornerShape(12.dp))
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        val showFullLabel = maxWidth >= 480.dp
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .clickable { onOpenDialog() }
-                .pointerHoverIcon(PointerIcon.Hand)
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (showFullLabel) Arrangement.spacedBy(6.dp) else Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = if (activeReminders.isNotEmpty()) Icons.Default.NotificationsActive else Icons.Default.Notifications,
-                contentDescription = strings.gameRemindersTitle,
-                tint = if (activeReminders.isNotEmpty()) CourtsideDesignTokens.EuroLeagueOrange else CourtsideDesignTokens.SecondaryText,
-                modifier = Modifier.size(14.dp)
-            )
-            Text(
-                text = strings.gameRemindersTitle.removePrefix("🔔").trim(),
-                color = CourtsideDesignTokens.SecondaryText,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
-                maxLines = 1
-            )
-        }
-
-        GameReminderType.entries.forEach { type ->
-            val selected = type in activeReminders
-            val activeAccent = if (type == GameReminderType.CRUNCH_TIME) {
-                CourtsideDesignTokens.NeonMissedRed
-            } else {
-                CourtsideDesignTokens.EuroLeagueOrange
-            }
             Surface(
-                color = if (selected) activeAccent.copy(alpha = 0.20f) else CourtsideDesignTokens.PillSurface,
+                color = if (activeReminders.isNotEmpty()) Color(0x22FF6600) else CourtsideDesignTokens.PillSurface,
                 shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .border(
-                        width = if (selected) 1.2.dp else 1.dp,
-                        color = if (selected) activeAccent else CourtsideDesignTokens.SubtleGlassBorder,
+                        width = 1.dp,
+                        color = if (activeReminders.isNotEmpty()) CourtsideDesignTokens.EuroLeagueOrange else CourtsideDesignTokens.SubtleGlassBorder,
                         shape = RoundedCornerShape(8.dp)
                     )
-                    .clickable { onToggleReminder(type) }
+                    .clickable { onOpenDialog() }
                     .pointerHoverIcon(PointerIcon.Hand)
             ) {
-                Text(
-                    text = type.shortBadge,
-                    color = if (selected) activeAccent else CourtsideDesignTokens.MutedText,
-                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    fontSize = 11.sp,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Icon(
+                        imageVector = if (activeReminders.isNotEmpty()) Icons.Default.NotificationsActive else Icons.Default.Notifications,
+                        contentDescription = strings.gameRemindersTitle,
+                        tint = if (activeReminders.isNotEmpty()) CourtsideDesignTokens.EuroLeagueOrange else CourtsideDesignTokens.SecondaryText,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    if (showFullLabel) {
+                        Text(
+                            text = strings.gameRemindersTitle.removePrefix("🔔").trim(),
+                            color = CourtsideDesignTokens.SecondaryText,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.sp,
+                            maxLines = 1
+                        )
+                    } else if (activeReminders.isNotEmpty()) {
+                        Text(
+                            text = activeReminders.size.toString(),
+                            color = CourtsideDesignTokens.EuroLeagueOrange,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 11.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
-        }
 
-        Surface(
-            color = if (allSelected) CourtsideDesignTokens.NeonMadeGreen.copy(alpha = 0.20f) else CourtsideDesignTokens.PillSurface,
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .border(
-                    width = 1.dp,
-                    color = if (allSelected) CourtsideDesignTokens.NeonMadeGreen else CourtsideDesignTokens.SubtleGlassBorder,
-                    shape = RoundedCornerShape(8.dp)
-                )
-                .clickable { onToggleAll() }
-                .pointerHoverIcon(PointerIcon.Hand)
-        ) {
-            Text(
-                text = if (allSelected) strings.clearRemindersLabel else strings.enableAllRemindersLabel,
-                color = if (allSelected) CourtsideDesignTokens.NeonMadeGreen else CourtsideDesignTokens.SecondaryText,
-                fontWeight = FontWeight.Bold,
-                fontSize = 10.sp,
-                maxLines = 1,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier.padding(start = 5.dp)
+            ) {
+                GameReminderType.entries.forEach { type ->
+                    val selected = type in activeReminders
+                    val activeAccent = if (type == GameReminderType.CRUNCH_TIME) {
+                        CourtsideDesignTokens.NeonMissedRed
+                    } else {
+                        CourtsideDesignTokens.EuroLeagueOrange
+                    }
+                    Surface(
+                        color = if (selected) activeAccent.copy(alpha = 0.20f) else CourtsideDesignTokens.PillSurface,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier
+                            .border(
+                                width = if (selected) 1.2.dp else 1.dp,
+                                color = if (selected) activeAccent else CourtsideDesignTokens.SubtleGlassBorder,
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .clickable { onToggleReminder(type) }
+                            .pointerHoverIcon(PointerIcon.Hand)
+                    ) {
+                        Text(
+                            text = type.shortBadge,
+                            color = if (selected) activeAccent else CourtsideDesignTokens.MutedText,
+                            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                Surface(
+                    color = if (allSelected) CourtsideDesignTokens.NeonMadeGreen.copy(alpha = 0.20f) else CourtsideDesignTokens.PillSurface,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier
+                        .border(
+                            width = 1.dp,
+                            color = if (allSelected) CourtsideDesignTokens.NeonMadeGreen else CourtsideDesignTokens.SubtleGlassBorder,
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .clickable { onToggleAll() }
+                        .pointerHoverIcon(PointerIcon.Hand)
+                ) {
+                    Text(
+                        text = if (allSelected) strings.clearRemindersLabel else strings.enableAllRemindersLabel,
+                        color = if (allSelected) CourtsideDesignTokens.NeonMadeGreen else CourtsideDesignTokens.SecondaryText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
         }
     }
 }
