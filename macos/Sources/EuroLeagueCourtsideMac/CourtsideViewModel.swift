@@ -1,6 +1,6 @@
 import SwiftUI
 import AppKit
-import UserNotifications
+@preconcurrency import UserNotifications
 import WidgetKit
 import CoreSpotlight
 import CourtsideCore
@@ -108,6 +108,7 @@ final class CourtsideViewModel: ObservableObject {
     @Published var perGameReminders: [String: Set<GameReminderType>]
     @Published var updateResult: AppReleaseCheckResult = AppReleaseCheckResult()
     @Published var isInstallingUpdate: Bool = false
+    @Published var notificationAuthStatus: UNAuthorizationStatus = .notDetermined
 
     private var dispatchedAlertKeys: Set<String> = []
     private var liveLoopTask: Task<Void, Never>? = nil
@@ -184,14 +185,16 @@ final class CourtsideViewModel: ObservableObject {
 
     private var didStartBackgroundServices = false
 
-    func startBackgroundServicesIfNeeded() {
+    func startBackgroundServicesIfNeeded(requestNotifications: Bool = true) {
         guard !didStartBackgroundServices else { return }
         didStartBackgroundServices = true
         applySystemWindowAppearance()
         publishWidgetSnapshot()
         registerMacOSWidgetExtension()
         indexSpotlightItems()
-        requestNotificationAuthorizationIfAvailable()
+        if requestNotifications {
+            refreshNotificationAuthorizationStatus()
+        }
         startAdaptiveLiveTicker()
         Task { await checkForUpdates(manual: false) }
     }
@@ -903,14 +906,43 @@ final class CourtsideViewModel: ObservableObject {
         return try? await uncachedSession.data(for: req).0
     }
 
-    // MARK: - macOS Notifications, Calendar .ics Export & GitHub Updater
+    // MARK: - Native macOS UNUserNotificationCenter, Calendar .ics Export & GitHub Updater
 
-    private func requestNotificationAuthorizationIfAvailable() {
+    func refreshNotificationAuthorizationStatus() {
         guard Bundle.main.bundleIdentifier != nil else { return }
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { _, _ in }
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let status = settings.authorizationStatus
+            Task { @MainActor in
+                self.notificationAuthStatus = status
+            }
+        }
+    }
+
+    func requestNotificationAuthorizationIfNeeded() {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            let status = settings.authorizationStatus
+            Task { @MainActor in
+                self.notificationAuthStatus = status
+            }
+            if status == .notDetermined {
+                UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                    Task { @MainActor in
+                        self.notificationAuthStatus = granted ? .authorized : .denied
+                    }
+                }
+            }
+        }
+    }
+
+    func openMacOSNotificationSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     func evaluateAndDeliverNotifications() {
+        guard !CommandLine.arguments.contains("--smoke-test-ui") else { return }
         let actions = CourtsideLiveEngine.evaluateAlertActions(
             games: games,
             favoriteTeamIds: favoriteTeamIds.union([primaryTeamId]),
@@ -923,7 +955,14 @@ final class CourtsideViewModel: ObservableObject {
         )
         for act in actions {
             dispatchedAlertKeys.insert(act.dedupeKey)
-            postMacOSNotification(id: act.dedupeKey, title: act.title, body: act.body)
+            postMacOSNotification(
+                id: act.dedupeKey,
+                title: act.title,
+                body: act.body,
+                gameId: act.gameId,
+                round: act.round,
+                isManualTest: false
+            )
         }
     }
 
@@ -931,22 +970,75 @@ final class CourtsideViewModel: ObservableObject {
         let sample = games.first(where: { $0.status == .live })
             ?? games.first(where: { CourtsideAnalytics.canonicalClubId($0.homeTeam.id) == CourtsideAnalytics.canonicalClubId(primaryTeam.id) })
             ?? games.first
-        let title = sample.map { "🏀 \($0.homeTeam.code) \($0.homeScore) : \($0.awayScore) \($0.awayTeam.code) • Q\($0.currentQuarter) \($0.remainingClock)" }
-            ?? "🏀 EuroLeague Courtside 2.0 • macOS Liquid Glass"
+        let title: String = {
+            guard let g = sample else { return "🏀 EuroLeague Courtside" }
+            if g.status == .upcoming {
+                return "🏀 \(g.homeTeam.code) vs \(g.awayTeam.code) • \(CourtsideLiveEngine.formatTipOffDateTime(g.tipOffEpochMillis, language: language))"
+            }
+            return "🏀 \(g.homeTeam.code) \(g.homeScore) : \(g.awayScore) \(g.awayTeam.code) • Q\(g.currentQuarter) \(g.remainingClock)"
+        }()
         let body = sample.map { "\($0.homeTeam.name) vs \($0.awayTeam.name) • \(strings.roundPrefix) \($0.round)" }
             ?? strings.menuBarTrackerSubtitle
-        postMacOSNotification(id: "test_\(Int(Date().timeIntervalSince1970))", title: title, body: body)
-        showToast("🔔 \(title)")
+        postMacOSNotification(
+            id: "courtside_test_\(UUID().uuidString)",
+            title: title,
+            body: body,
+            gameId: sample?.id,
+            round: sample?.round,
+            isManualTest: true
+        )
     }
 
-    private func postMacOSNotification(id: String, title: String, body: String) {
+    private func postMacOSNotification(
+        id: String,
+        title: String,
+        body: String,
+        gameId: String? = nil,
+        round: Int? = nil,
+        isManualTest: Bool = false
+    ) {
         guard Bundle.main.bundleIdentifier != nil else { return }
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        let req = UNNotificationRequest(identifier: id, content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(req, withCompletionHandler: nil)
+        let center = UNUserNotificationCenter.current()
+
+        func enqueueNow() {
+            let content = UNMutableNotificationContent()
+            content.title = title
+            content.body = body
+            content.sound = .default
+            var info: [AnyHashable: Any] = [:]
+            if let gameId, !gameId.isEmpty { info["gameId"] = gameId }
+            if let round { info["round"] = round }
+            content.userInfo = info
+            center.removeDeliveredNotifications(withIdentifiers: [id])
+            let req = UNNotificationRequest(identifier: id, content: content, trigger: nil)
+            center.add(req, withCompletionHandler: nil)
+        }
+
+        center.getNotificationSettings { settings in
+            let status = settings.authorizationStatus
+            Task { @MainActor in
+                self.notificationAuthStatus = status
+                switch status {
+                case .notDetermined:
+                    center.requestAuthorization(options: [.alert, .sound, .badge]) { granted, _ in
+                        Task { @MainActor in
+                            self.notificationAuthStatus = granted ? .authorized : .denied
+                            if granted {
+                                enqueueNow()
+                            } else if isManualTest {
+                                self.openMacOSNotificationSettings()
+                            }
+                        }
+                    }
+                case .denied:
+                    if isManualTest {
+                        self.openMacOSNotificationSettings()
+                    }
+                default:
+                    enqueueNow()
+                }
+            }
+        }
     }
 
     func exportSingleGameToAppleCalendar(_ game: EuroLeagueGame) {
@@ -1092,12 +1184,7 @@ final class CourtsideViewModel: ObservableObject {
     }
 
     func showToast(_ message: String) {
-        toastBanner = message
-        Task {
-            try? await Task.sleep(nanoseconds: 3_500_000_000)
-            if toastBanner == message {
-                toastBanner = nil
-            }
-        }
+        // In-app floating toast banners disabled by design — notifications use native OS Notification Center only.
+        toastBanner = nil
     }
 }

@@ -78,6 +78,12 @@ class EuroLeagueNotificationManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
 
+    init {
+        runCatching {
+            createNotificationChannels(resolveActiveLanguage())
+        }
+    }
+
     companion object {
         const val CHANNEL_TIP_OFF = "euroleague_tip_off_channel"
         const val CHANNEL_SCORES = "euroleague_scores_channel"
@@ -981,6 +987,27 @@ class EuroLeagueNotificationManager @Inject constructor(
         }
     }
 
+    fun hasSystemNotificationPermission(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ActivityCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return false
+        }
+        return NotificationManagerCompat.from(context).areNotificationsEnabled()
+    }
+
+    fun openSystemNotificationSettings(activityContext: Context) {
+        runCatching {
+            val intent = Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            activityContext.startActivity(intent)
+        }
+    }
+
     internal fun dispatchNotification(
         channelId: String,
         notificationId: Int,
@@ -999,6 +1026,9 @@ class EuroLeagueNotificationManager @Inject constructor(
             ) == PackageManager.PERMISSION_GRANTED
             if (!granted) return
         }
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+
+        runCatching { createNotificationChannels(resolveActiveLanguage()) }
 
         val launchIntent = context.packageManager.getLaunchIntentForPackage(context.packageName)?.apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
@@ -1028,6 +1058,7 @@ class EuroLeagueNotificationManager @Inject constructor(
                     .bigText(bigText)
                     .setSummaryText(summaryText)
             )
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setPriority(priority)
             .setCategory(NotificationCompat.CATEGORY_EVENT)
             .setAutoCancel(true)

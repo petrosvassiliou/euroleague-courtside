@@ -214,6 +214,33 @@ struct MacSettingsWindowView: View {
             }
 
             Section(vm.strings.notificationChannelsTitle) {
+                LabeledContent(vm.strings.statusFieldLabel) {
+                    HStack(spacing: 8) {
+                        switch vm.notificationAuthStatus {
+                        case .authorized, .provisional, .ephemeral:
+                            Label("macOS Notification Center ✓", systemImage: "checkmark.circle.fill")
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundStyle(palette.neonMadeGreen)
+                        case .denied:
+                            Button {
+                                vm.openMacOSNotificationSettings()
+                            } label: {
+                                Label("Enable in macOS System Settings…", systemImage: "exclamationmark.triangle.fill")
+                                    .singleLinePill()
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .tint(palette.neonMissedRed)
+                        default:
+                            Button {
+                                vm.requestNotificationAuthorizationIfNeeded()
+                            } label: {
+                                Label("Allow macOS Notifications", systemImage: "bell.badge")
+                                    .singleLinePill()
+                            }
+                        }
+                    }
+                }
+
                 Toggle(
                     "\(vm.strings.tipOffChannelTitle) (\(vm.primaryTeam.code))",
                     isOn: Binding(
@@ -783,6 +810,10 @@ struct LiveScorebugFloatingView: View {
 
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
+                Image(systemName: "circle.grid.2x3.fill")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(palette.mutedText)
+
                 if let g = game {
                     let badgeText: String = {
                         switch g.status {

@@ -281,8 +281,8 @@ public struct WidgetSharedSnapshot: Codable, Sendable {
 
 public enum CourtsideLiveEngine {
 
-    public static let currentVersionName = "2.1.0"
-    public static let currentBuildNumber = 41
+    public static let currentVersionName = "2.1.1"
+    public static let currentBuildNumber = 42
 
     /// Resolves the real user home directory via `getpwuid(getuid())` so both the main macOS app
     /// and the sandboxed `EuroLeagueCourtsideWidget.appex` (`WidgetKit`) share the exact same snapshot file.

@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Combine
+import UserNotifications
 import CoreSpotlight
 import CourtsideCore
 
@@ -77,26 +78,112 @@ struct EuroLeagueCourtsideMacApp: App {
     }
 }
 
+// MARK: - Freely Draggable Always-on-Top Scorebug Panel
+
+final class DraggableScorebugPanel: NSPanel {
+    private var dragStartMouseScreen: NSPoint = .zero
+    private var dragStartWindowOrigin: NSPoint = .zero
+    private var didDragInCurrentPress: Bool = false
+
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
+
+    override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect {
+        // Allow dragging freely anywhere across any connected display without snapping restrictions
+        frameRect
+    }
+
+    override func sendEvent(_ event: NSEvent) {
+        switch event.type {
+        case .leftMouseDown:
+            dragStartMouseScreen = NSEvent.mouseLocation
+            dragStartWindowOrigin = frame.origin
+            didDragInCurrentPress = false
+            super.sendEvent(event)
+
+        case .leftMouseDragged:
+            let nowMouse = NSEvent.mouseLocation
+            let dx = nowMouse.x - dragStartMouseScreen.x
+            let dy = nowMouse.y - dragStartMouseScreen.y
+            if didDragInCurrentPress || hypot(dx, dy) > 2.5 {
+                didDragInCurrentPress = true
+                NSCursor.closedHand.set()
+                setFrameOrigin(NSPoint(x: dragStartWindowOrigin.x + dx, y: dragStartWindowOrigin.y + dy))
+            } else {
+                super.sendEvent(event)
+            }
+
+        case .leftMouseUp:
+            if didDragInCurrentPress {
+                NSCursor.arrow.set()
+                UserDefaults.standard.set(Double(frame.origin.x), forKey: "courtside.scorebugOriginX")
+                UserDefaults.standard.set(Double(frame.origin.y), forKey: "courtside.scorebugOriginY")
+                UserDefaults.standard.set(true, forKey: "courtside.scorebugHasSavedOrigin")
+                didDragInCurrentPress = false
+                // Swallow mouseUp after a drag so buttons underneath are not accidentally clicked
+            } else {
+                super.sendEvent(event)
+            }
+
+        default:
+            super.sendEvent(event)
+        }
+    }
+}
+
 // MARK: - AppKit Delegate & Native macOS Status Bar Live Scoreboard
 
 @MainActor
-final class CourtsideAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
+final class CourtsideAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUserNotificationCenterDelegate {
     private var statusItem: NSStatusItem?
-    private var scorebugPanel: NSPanel?
+    private var scorebugPanel: DraggableScorebugPanel?
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.regular)
+        if Bundle.main.bundleIdentifier != nil {
+            UNUserNotificationCenter.current().delegate = self
+        }
         let vm = CourtsideViewModel.shared
-        vm.startBackgroundServicesIfNeeded()
+        let isSmokeTest = CommandLine.arguments.contains("--smoke-test-ui")
+        vm.startBackgroundServicesIfNeeded(requestNotifications: !isSmokeTest)
         setupNativeMenuBarLiveScoreboard(vm: vm)
         setupFloatingScorebugObserver(vm: vm)
 
-        if CommandLine.arguments.contains("--smoke-test-ui") {
+        if isSmokeTest {
             runAutomatedUiSmokeTest(vm: vm)
         } else {
             NSApplication.shared.activate(ignoringOtherApps: true)
+            vm.requestNotificationAuthorizationIfNeeded()
         }
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        // Always present native macOS Notification Center banners & sound even when app is in foreground
+        completionHandler([.banner, .list, .sound])
+    }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter,
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let info = response.notification.request.content.userInfo
+        let gid = info["gameId"] as? String
+        let rnd = info["round"] as? Int
+        Task { @MainActor in
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            NSApplication.shared.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+            if let gid, !gid.isEmpty {
+                let resolvedRound = rnd ?? CourtsideViewModel.shared.activeRound
+                CourtsideViewModel.shared.openGameInMatchCenter(gameId: gid, round: resolvedRound)
+            }
+        }
+        completionHandler()
     }
 
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -133,9 +220,9 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
     private func updateScorebugPanelVisibility(vm: CourtsideViewModel, visible: Bool) {
         if visible {
             if scorebugPanel == nil {
-                let panel = NSPanel(
-                    contentRect: NSRect(x: 0, y: 0, width: 356, height: 126),
-                    styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
+                let panel = DraggableScorebugPanel(
+                    contentRect: NSRect(x: 0, y: 0, width: 364, height: 128),
+                    styleMask: [.borderless, .nonactivatingPanel],
                     backing: .buffered,
                     defer: false
                 )
@@ -143,19 +230,30 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
                 panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
                 panel.isFloatingPanel = true
                 panel.hidesOnDeactivate = false
+                panel.isMovable = true
                 panel.isMovableByWindowBackground = true
-                panel.titleVisibility = .hidden
-                panel.titlebarAppearsTransparent = true
                 panel.isOpaque = false
                 panel.backgroundColor = .clear
                 panel.hasShadow = true
-                panel.standardWindowButton(.closeButton)?.isHidden = true
-                panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
-                panel.standardWindowButton(.zoomButton)?.isHidden = true
                 panel.delegate = self
                 panel.contentView = NSHostingView(rootView: LiveScorebugFloatingView(vm: vm))
-                if let screen = NSScreen.main?.visibleFrame {
-                    panel.setFrameOrigin(NSPoint(x: screen.maxX - 380, y: screen.maxY - 156))
+
+                let defaults = UserDefaults.standard
+                let savedOrigin: NSPoint? = {
+                    guard defaults.bool(forKey: "courtside.scorebugHasSavedOrigin") else { return nil }
+                    let pt = NSPoint(
+                        x: defaults.double(forKey: "courtside.scorebugOriginX"),
+                        y: defaults.double(forKey: "courtside.scorebugOriginY")
+                    )
+                    let candidateRect = NSRect(origin: pt, size: NSSize(width: 364, height: 128))
+                    let onAnyScreen = NSScreen.screens.contains { $0.frame.intersects(candidateRect.insetBy(dx: 40, dy: 40)) }
+                    return onAnyScreen ? pt : nil
+                }()
+
+                if let savedOrigin {
+                    panel.setFrameOrigin(savedOrigin)
+                } else if let screen = NSScreen.main?.visibleFrame {
+                    panel.setFrameOrigin(NSPoint(x: screen.maxX - 384, y: screen.maxY - 156))
                 }
                 self.scorebugPanel = panel
             }
@@ -330,6 +428,12 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate, NSWindowDeleg
 
             vm.toggleScorebug()
             try? await Task.sleep(nanoseconds: 120_000_000)
+            if let panel = self.scorebugPanel {
+                let testRect = NSRect(x: 48, y: 48, width: 364, height: 128)
+                assert(panel.constrainFrameRect(testRect, to: NSScreen.main) == testRect, "DraggableScorebugPanel must allow unconstrained desktop positioning")
+                panel.setFrameOrigin(testRect.origin)
+            }
+            try? await Task.sleep(nanoseconds: 80_000_000)
             vm.isScorebugVisible = false
 
             vm.selectThemeMode(.dark)
@@ -479,18 +583,6 @@ struct MacRootShellView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-                if let toast = vm.toastBanner {
-                    Text(toast)
-                        .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 9)
-                        .background(palette.neonMadeGreen, in: Capsule())
-                        .shadow(radius: 8)
-                        .padding(22)
-                        .transition(.opacity)
-                }
             }
             .navigationTitle(vm.selectedTab.title(vm.strings))
             .navigationSubtitle(vm.syncStatusText)

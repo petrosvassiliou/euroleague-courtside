@@ -389,10 +389,8 @@ fun MainAppScaffold(
     val isPhoneDevice = isAndroidPhoneViewport(isCompact, configuration.smallestScreenWidthDp)
 
     var isLiveSyncing by remember { mutableStateOf(false) }
-    var syncFeedbackBanner by remember { mutableStateOf<LiveSyncFeedbackState?>(null) }
 
     val updateInfo by CourtsideAppUpdateManager.updateState.collectAsState()
-    val dismissedUpdateVersion by CourtsideAppUpdateManager.dismissedVersionTag.collectAsState()
     var autoUpdateCheckEnabled by rememberSaveable {
         mutableStateOf(preferencesDataStore?.getSavedAutoUpdateEnabledImmediate() ?: true)
     }
@@ -431,40 +429,10 @@ fun MainAppScaffold(
 
     val triggerManualUpdateCheck: () -> Unit = {
         scope.launch {
-            syncFeedbackBanner = LiveSyncFeedbackState(
-                isRunning = true,
-                isError = false,
-                title = strings.checkingUpdatesLabel,
-                detail = "${strings.playProtectBadge} • v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
-            )
-            val info = CourtsideAppUpdateManager.checkForUpdates(
+            CourtsideAppUpdateManager.checkForUpdates(
                 isManual = true,
                 includePrereleases = betaUpdateChannelEnabled
             )
-            syncFeedbackBanner = when (info.status) {
-                UpdateStatus.UPDATE_AVAILABLE -> LiveSyncFeedbackState(
-                    isRunning = false,
-                    isError = false,
-                    title = "${strings.updateAvailablePrefix} v${info.latestVersionName}",
-                    detail = "${info.releaseTitle} • ${strings.playProtectBadge}"
-                )
-                UpdateStatus.UP_TO_DATE -> LiveSyncFeedbackState(
-                    isRunning = false,
-                    isError = false,
-                    title = "${strings.upToDateLabel} (v${BuildConfig.VERSION_NAME})",
-                    detail = "${strings.playProtectBadge} • Build ${BuildConfig.VERSION_CODE} (${info.lastCheckedTime})"
-                )
-                else -> LiveSyncFeedbackState(
-                    isRunning = false,
-                    isError = true,
-                    title = "⚠️ ${info.errorMessage ?: "GitHub Releases unreachable"}",
-                    detail = "v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})"
-                )
-            }
-            delay(4_500L)
-            if (!isLiveSyncing) {
-                syncFeedbackBanner = null
-            }
         }
     }
 
@@ -485,35 +453,17 @@ fun MainAppScaffold(
         if (!isLiveSyncing) {
             scope.launch {
                 isLiveSyncing = true
-                syncFeedbackBanner = buildSyncingFeedbackState(activeLanguage)
                 // 1. Sofortiger High-Speed Live-Header-Puls (<200ms), damit Spielstände augenblicklich aktualisieren
-                val tickRes = offlineFirstRepository?.refreshLiveMatchdayTick(forceScheduleSync = false)
+                offlineFirstRepository?.refreshLiveMatchdayTick(forceScheduleSync = false)
                 repository.games.value
                     .filter { it.status == GameStatus.LIVE }
                     .forEach { liveGame ->
                         launch { offlineFirstRepository?.refreshSelectedGameLiveStats(liveGame) }
                     }
                 // 2. Anschließend vollständiger Hintergrund-Abgleich von Tabelle & Kader
-                val res = offlineFirstRepository?.syncSeasonDataFromRemoteOrSeedCache()
+                offlineFirstRepository?.syncSeasonDataFromRemoteOrSeedCache()
                 offlineFirstRepository?.verifyAndSyncClubRoster(primaryTeam.id)
-                val timeStr = runCatching {
-                    LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
-                }.getOrDefault("")
                 isLiveSyncing = false
-                syncFeedbackBanner = if ((res != null && res.isSuccess) || (tickRes != null && tickRes.isSuccess)) {
-                    buildSyncSuccessFeedbackState(
-                        language = activeLanguage,
-                        timeStr = timeStr,
-                        clubCount = repository.teamsFlow.value.size,
-                        teamCode = primaryTeam.code
-                    )
-                } else {
-                    buildSyncOfflineFeedbackState(activeLanguage, timeStr)
-                }
-                delay(4_500L)
-                if (!isLiveSyncing) {
-                    syncFeedbackBanner = null
-                }
             }
         }
     }
@@ -654,21 +604,8 @@ fun MainAppScaffold(
                             onVerifyRosterNow = {
                                 scope.launch {
                                     isLiveSyncing = true
-                                    syncFeedbackBanner = buildSyncingFeedbackState(activeLanguage)
-                                    val res = offlineFirstRepository?.verifyAndSyncClubRoster(primaryTeam.id)
-                                    val timeStr = runCatching {
-                                        LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
-                                    }.getOrDefault("")
+                                    offlineFirstRepository?.verifyAndSyncClubRoster(primaryTeam.id)
                                     isLiveSyncing = false
-                                    syncFeedbackBanner = if (res != null && res.isSuccess) {
-                                        buildRosterVerifiedFeedbackState(activeLanguage, primaryTeam.name, timeStr)
-                                    } else {
-                                        buildSyncOfflineFeedbackState(activeLanguage, timeStr)
-                                    }
-                                    delay(4_000L)
-                                    if (!isLiveSyncing) {
-                                        syncFeedbackBanner = null
-                                    }
                                 }
                             },
                             onSelectPlayer = { player -> selectedPlayerProfile = player },
@@ -1039,158 +976,6 @@ fun MainAppScaffold(
                                                 Text("PIR ${p.pir}", color = CourtsideDesignTokens.NeonMadeGreen, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
                                             }
                                         }
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Google Play Protect-konformer Auto-Update-Banner bei verfügbarer neuer Version
-                    val showUpdateBanner = updateInfo.status == UpdateStatus.UPDATE_AVAILABLE &&
-                        dismissedUpdateVersion != CourtsideAppUpdateManager.normalizeVersionName(updateInfo.latestVersionName)
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showUpdateBanner,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 14.dp, end = 16.dp, start = 16.dp)
-                    ) {
-                        Surface(
-                            color = CourtsideDesignTokens.CardSurface,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .widthIn(max = 460.dp)
-                                .border(1.5.dp, CourtsideDesignTokens.NeonMadeGreen, RoundedCornerShape(14.dp))
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "${strings.updateAvailablePrefix} v${updateInfo.latestVersionName}",
-                                        color = CourtsideDesignTokens.NeonMadeGreen,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        fontSize = 13.sp
-                                    )
-                                    Surface(
-                                        color = Color(0x2600E676),
-                                        shape = RoundedCornerShape(6.dp)
-                                    ) {
-                                        Text(
-                                            text = strings.playProtectBadge,
-                                            color = CourtsideDesignTokens.NeonMadeGreen,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 10.sp,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = "v${BuildConfig.VERSION_NAME} → v${updateInfo.latestVersionName} • ${updateInfo.releaseTitle}",
-                                    color = CourtsideDesignTokens.SecondaryText,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Button(
-                                        onClick = {
-                                            CourtsideAppUpdateManager.launchPlayProtectCompliantUpdate(context, updateInfo)
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = CourtsideDesignTokens.NeonMadeGreen),
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier.weight(1f).pointerHoverIcon(PointerIcon.Hand)
-                                    ) {
-                                        Text(
-                                            text = strings.downloadInstallUpdateButton,
-                                            color = CourtsideDesignTokens.OnAccentText,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 11.sp
-                                        )
-                                    }
-                                    Surface(
-                                        color = CourtsideDesignTokens.PillSurface,
-                                        shape = RoundedCornerShape(8.dp),
-                                        modifier = Modifier
-                                            .border(1.dp, CourtsideDesignTokens.SubtleGlassBorder, RoundedCornerShape(8.dp))
-                                            .clickable {
-                                                CourtsideAppUpdateManager.dismissUpdateBanner(updateInfo.latestVersionName)
-                                            }
-                                            .pointerHoverIcon(PointerIcon.Hand)
-                                    ) {
-                                        Text(
-                                            text = strings.laterButton,
-                                            color = CourtsideDesignTokens.SecondaryText,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 11.sp,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    // Sichtbarer Live-Sync-Status-Hinweis unten links im Arbeitsbereich (neben dem Live-Sync-Button)
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = syncFeedbackBanner != null,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        modifier = Modifier
-                            .align(Alignment.BottomStart)
-                            .padding(
-                                start = if (isCompact) 12.dp else 16.dp,
-                                bottom = 12.dp,
-                                end = if (isCompact) 12.dp else 96.dp
-                            )
-                    ) {
-                        val banner = syncFeedbackBanner
-                        if (banner != null) {
-                            val accentColor = when {
-                                banner.isRunning -> CourtsideDesignTokens.EuroLeagueOrange
-                                banner.isError -> CourtsideDesignTokens.NeonMissedRed
-                                else -> CourtsideDesignTokens.NeonMadeGreen
-                            }
-                            Surface(
-                                color = CourtsideDesignTokens.CardSurface,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .widthIn(max = 520.dp)
-                                    .border(1.5.dp, accentColor.copy(alpha = 0.75f), RoundedCornerShape(12.dp))
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                                ) {
-                                    if (banner.isRunning) {
-                                        CircularProgressIndicator(
-                                            color = CourtsideDesignTokens.EuroLeagueOrange,
-                                            strokeWidth = 2.dp,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                    Column {
-                                        Text(
-                                            text = banner.title,
-                                            color = accentColor,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            fontSize = 12.sp
-                                        )
-                                        Text(
-                                            text = banner.detail,
-                                            color = CourtsideDesignTokens.SecondaryText,
-                                            fontSize = 11.sp,
-                                            lineHeight = 14.sp
-                                        )
                                     }
                                 }
                             }

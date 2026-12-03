@@ -1,7 +1,13 @@
 package com.euroleague.courtside.ui.screens
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -180,13 +186,56 @@ internal fun SettingsAndNotificationTestScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalCourtsideStrings.current
-    var statusBanner by remember { mutableStateOf<String?>(null) }
 
     val sampleLiveGame = games.firstOrNull { it.status == GameStatus.LIVE } ?: games.first()
     val hasUpdateAvailable = updateInfo.status == UpdateStatus.UPDATE_AVAILABLE
     val isCheckingUpdates = updateInfo.status == UpdateStatus.CHECKING
     val previewPayload = remember(sampleLiveGame, activeLanguage) {
         notificationManager.buildTestPushContent(sampleLiveGame, activeLanguage)
+    }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            notificationManager.sendInstantTestPushNotification(sampleLiveGame, activeLanguage)
+        } else {
+            notificationManager.openSystemNotificationSettings(context)
+        }
+    }
+
+    val trackerPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onPreviewLockScreenTracker()
+        } else {
+            notificationManager.openSystemNotificationSettings(context)
+        }
+    }
+
+    val triggerNativeTestNotification: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (!notificationManager.hasSystemNotificationPermission()) {
+            notificationManager.openSystemNotificationSettings(context)
+        } else {
+            notificationManager.sendInstantTestPushNotification(sampleLiveGame, activeLanguage)
+        }
+    }
+
+    val triggerNativeLockScreenPreview: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            trackerPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else if (!notificationManager.hasSystemNotificationPermission()) {
+            notificationManager.openSystemNotificationSettings(context)
+        } else {
+            onPreviewLockScreenTracker()
+        }
     }
 
     if (isCompact) {
@@ -562,10 +611,7 @@ internal fun SettingsAndNotificationTestScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
-                    onClick = {
-                        onPreviewLockScreenTracker()
-                        statusBanner = "📲 ${strings.lockScreenTrackerTitle}"
-                    },
+                    onClick = triggerNativeLockScreenPreview,
                     colors = ButtonDefaults.buttonColors(containerColor = CourtsideDesignTokens.PillSurface),
                     shape = RoundedCornerShape(10.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
@@ -606,13 +652,8 @@ internal fun SettingsAndNotificationTestScreen(
             HomeScreenWidgetPromoCard(
                 primaryTeam = primaryTeam,
                 onPinWidget = {
-                    val requested = CourtsideAppWidgetProvider.requestPinCourtsideWidget(context)
+                    CourtsideAppWidgetProvider.requestPinCourtsideWidget(context)
                     CourtsideAppWidgetProvider.updateAllWidgets(context)
-                    statusBanner = if (requested) {
-                        "📌 ${strings.widgetSectionTitle}"
-                    } else {
-                        "✓ ${strings.widgetSectionTitle} (${primaryTeam.code})"
-                    }
                 }
             )
 
@@ -644,10 +685,7 @@ internal fun SettingsAndNotificationTestScreen(
             }
 
             Button(
-                onClick = {
-                    notificationManager.sendInstantTestPushNotification(sampleLiveGame, activeLanguage)
-                    statusBanner = "${strings.testPushSentPrefix} '${previewPayload.title}'"
-                },
+                onClick = { triggerNativeTestNotification() },
                 colors = ButtonDefaults.buttonColors(containerColor = CourtsideDesignTokens.EuroLeagueOrange),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -664,22 +702,6 @@ internal fun SettingsAndNotificationTestScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-            }
-
-            if (statusBanner != null) {
-                CourtsideGlassCard(
-                    isSelected = true,
-                    glowColor = CourtsideDesignTokens.NeonMadeGreen,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = statusBanner!!,
-                        color = CourtsideDesignTokens.NeonMadeGreen,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(14.dp)
-                    )
-                }
             }
         }
         return
@@ -844,10 +866,7 @@ internal fun SettingsAndNotificationTestScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Button(
-                    onClick = {
-                        onPreviewLockScreenTracker()
-                        statusBanner = "📲 ${strings.lockScreenTrackerTitle}"
-                    },
+                    onClick = triggerNativeLockScreenPreview,
                     colors = ButtonDefaults.buttonColors(containerColor = CourtsideDesignTokens.PillSurface),
                     shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
@@ -887,13 +906,8 @@ internal fun SettingsAndNotificationTestScreen(
             HomeScreenWidgetPromoCard(
                 primaryTeam = primaryTeam,
                 onPinWidget = {
-                    val requested = CourtsideAppWidgetProvider.requestPinCourtsideWidget(context)
+                    CourtsideAppWidgetProvider.requestPinCourtsideWidget(context)
                     CourtsideAppWidgetProvider.updateAllWidgets(context)
-                    statusBanner = if (requested) {
-                        "📌 ${strings.widgetSectionTitle}"
-                    } else {
-                        "✓ ${strings.widgetSectionTitle} (${primaryTeam.code})"
-                    }
                 }
             )
         }
@@ -1163,10 +1177,7 @@ internal fun SettingsAndNotificationTestScreen(
             }
 
             Button(
-                onClick = {
-                    notificationManager.sendInstantTestPushNotification(sampleLiveGame, activeLanguage)
-                    statusBanner = "${strings.testPushSentPrefix} '${previewPayload.title}'"
-                },
+                onClick = { triggerNativeTestNotification() },
                 colors = ButtonDefaults.buttonColors(containerColor = CourtsideDesignTokens.EuroLeagueOrange),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
@@ -1182,22 +1193,6 @@ internal fun SettingsAndNotificationTestScreen(
                     fontWeight = FontWeight.ExtraBold,
                     fontSize = 14.sp
                 )
-            }
-
-            if (statusBanner != null) {
-                CourtsideGlassCard(
-                    isSelected = true,
-                    glowColor = CourtsideDesignTokens.NeonMadeGreen,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = statusBanner!!,
-                        color = CourtsideDesignTokens.NeonMadeGreen,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(14.dp)
-                    )
-                }
             }
         }
     }
