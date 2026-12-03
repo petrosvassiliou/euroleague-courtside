@@ -630,33 +630,48 @@ struct MacRootShellView: View {
             }
         }
         .listStyle(.sidebar)
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 0) {
+        .scrollContentBackground(.hidden)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 8) {
                 Divider()
-                HStack(spacing: 8) {
-                    ClubCrestView(team: vm.primaryTeam, size: 26)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(vm.primaryTeam.code)
-                            .font(.system(size: 12, weight: .black, design: .rounded))
-                            .singleLinePill()
-                            .foregroundStyle(palette.primaryText)
-                        Text("\(vm.primaryTeam.wins)W–\(vm.primaryTeam.losses)L")
-                            .font(.system(size: 10, weight: .semibold))
-                            .singleLinePill()
-                            .foregroundStyle(palette.mutedText)
+                    .opacity(0.45)
+                HStack(spacing: 9) {
+                    Button {
+                        vm.selectedTab = .myTeam
+                    } label: {
+                        HStack(spacing: 9) {
+                            ClubCrestView(team: vm.primaryTeam, size: 26)
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(vm.primaryTeam.code)
+                                    .font(.system(size: 12, weight: .black, design: .rounded))
+                                    .singleLinePill()
+                                    .foregroundStyle(.primary)
+                                Text("\(vm.primaryTeam.wins)W–\(vm.primaryTeam.losses)L")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                                    .singleLinePill()
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+
                     Spacer(minLength: 4)
+
                     SettingsLink {
                         Image(systemName: "gearshape")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 26, height: 26)
+                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .buttonStyle(.plain)
                     .help("\(vm.strings.navSettings) (⌘,)")
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
             }
-            .background(.bar)
+            .padding(.horizontal, 14)
+            .padding(.top, 6)
+            .padding(.bottom, 12)
         }
     }
 

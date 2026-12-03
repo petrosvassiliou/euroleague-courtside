@@ -2,7 +2,7 @@
 
 **EuroLeague Courtside 2.0** ist eine vollständig native Multi-Plattform-Suite im modernen **Courtside UI Broadcast- & Liquid-Glass-Design** für **macOS (`SwiftUI` + `WidgetKit`, `.dmg` / `.zip`)**, **Googlebook OS (Desktop/Laptop)**, **Android-Tablets**, **Foldables (Falt-Handys)** und **Smartphones** (`.apk` / `.aab`).
 
-[![Latest Release](https://img.shields.io/github/v/release/petrosvassiliou/euroleague-courtside?color=FF6600&label=Release%20v2.1.2%20%E2%80%A2%20macOS%20%26%20Android&logo=github&logoColor=white)](https://github.com/petrosvassiliou/euroleague-courtside/releases/latest)
+[![Latest Release](https://img.shields.io/github/v/release/petrosvassiliou/euroleague-courtside?color=FF6600&label=Release%20v2.1.3%20%E2%80%A2%20macOS%20%26%20Android&logo=github&logoColor=white)](https://github.com/petrosvassiliou/euroleague-courtside/releases/latest)
 
 ---
 

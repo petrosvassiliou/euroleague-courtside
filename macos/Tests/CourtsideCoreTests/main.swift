@@ -129,7 +129,8 @@ struct CourtsideMacTestsRunner {
         check(CourtsideLiveEngine.compareSemanticVersions("v2.1.0", "v2.0.2") > 0, "SemVer v2.1.0 vs v2.0.2 failed")
         check(CourtsideLiveEngine.compareSemanticVersions("v2.1.1", "v2.1.0") > 0, "SemVer v2.1.1 vs v2.1.0 failed")
         check(CourtsideLiveEngine.compareSemanticVersions("v2.1.2", "v2.1.1") > 0, "SemVer v2.1.2 vs v2.1.1 failed")
-        check(CourtsideLiveEngine.currentVersionName == "2.1.2" && CourtsideLiveEngine.currentBuildNumber == 43, "Expected official v2.1.2 (Build 43)")
+        check(CourtsideLiveEngine.compareSemanticVersions("v2.1.3", "v2.1.2") > 0, "SemVer v2.1.3 vs v2.1.2 failed")
+        check(CourtsideLiveEngine.currentVersionName == "2.1.3" && CourtsideLiveEngine.currentBuildNumber == 44, "Expected official v2.1.3 (Build 44)")
         check(CourtsideLiveEngine.formatCommaLastFirstName("SHORTS, TJ") == "TJ Shorts", "Expected 'TJ Shorts'")
         check(CourtsideLiveEngine.formatCommaLastFirstName("LUWAWU-CABARROT, TIMOTHE") == "Timothe Luwawu-Cabarrot", "Expected 'Timothe Luwawu-Cabarrot'")
 
