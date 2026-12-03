@@ -522,6 +522,228 @@ public struct CourtsideStrings: Sendable {
         case .el: return "Ποσοστό Ριμπάουντ %"
         }
     }
+
+    // MARK: - v2.1 Features: Widget Pinning, Live Scorebug, Player H2H, Playoff Simulator & ⌘K Quick Jump
+
+    public var widgetPinClub1Label: String {
+        switch language {
+        case .en: return "Primary Widget Club"
+        case .de: return "Primärer Widget-Verein"
+        case .fr: return "Club du Widget Principal"
+        case .it: return "Club Widget Principale"
+        case .es: return "Club del Widget Principal"
+        case .el: return "Ομάδα Κύριου Widget"
+        }
+    }
+
+    public var widgetPinClub2Label: String {
+        switch language {
+        case .en: return "2nd Club Widget (Side-by-Side)"
+        case .de: return "2. Vereins-Widget (Nebeneinander)"
+        case .fr: return "2e Widget Club (Côte à côte)"
+        case .it: return "2° Widget Club (Affiancato)"
+        case .es: return "2.º Widget de Club (En paralelo)"
+        case .el: return "2ο Widget Ομάδας (Δίπλα-δίπλα)"
+        }
+    }
+
+    public var widgetFollowMyTeamOption: String {
+        switch language {
+        case .en: return "Follow My Team (Auto)"
+        case .de: return "Mein Team folgen (Auto)"
+        case .fr: return "Suivre Mon Équipe (Auto)"
+        case .it: return "Segui La Mia Squadra (Auto)"
+        case .es: return "Seguir a Mi Equipo (Auto)"
+        case .el: return "Ακολούθησε την Ομάδα Μου (Αυτόματα)"
+        }
+    }
+
+    public var secondaryWidgetDisplayName: String {
+        switch language {
+        case .en: return "Courtside 2nd Club Spotlight"
+        case .de: return "Courtside 2. Vereins-Spotlight"
+        case .fr: return "Courtside 2e Club en Direct"
+        case .it: return "Courtside 2° Club Live"
+        case .es: return "Courtside 2.º Club en Vivo"
+        case .el: return "Courtside 2η Ομάδα Live"
+        }
+    }
+
+    public var secondaryWidgetDescription: String {
+        switch language {
+        case .en: return "Pin a second EuroLeague club side-by-side on your Desktop."
+        case .de: return "Zweiten EuroLeague-Verein nebeneinander auf dem Schreibtisch anpinnen."
+        case .fr: return "Épinglez un deuxième club EuroLeague sur votre Bureau."
+        case .it: return "Fissa un secondo club EuroLeague sulla Scrivania."
+        case .es: return "Fija un segundo club de EuroLeague en tu Escritorio."
+        case .el: return "Καρφιτσώστε δεύτερη ομάδα EuroLeague στην Επιφάνεια Εργασίας."
+        }
+    }
+
+    public var popOutScorebugButton: String {
+        switch language {
+        case .en: return "Live Scorebug"
+        case .de: return "Live-Scorebug"
+        case .fr: return "Mini-Score Live"
+        case .it: return "Mini-Score Live"
+        case .es: return "Mini-Marcador Live"
+        case .el: return " Μίνι Σκορ Live"
+        }
+    }
+
+    public var closeScorebugButton: String {
+        switch language {
+        case .en: return "Close Scorebug"
+        case .de: return "Scorebug schließen"
+        case .fr: return "Fermer Mini-Score"
+        case .it: return "Chiudi Mini-Score"
+        case .es: return "Cerrar Mini-Marcador"
+        case .el: return "Κλείσιμο Μίνι Σκορ"
+        }
+    }
+
+    public var lastPlayPrefix: String {
+        switch language {
+        case .en: return "Last Play"
+        case .de: return "Letzte Aktion"
+        case .fr: return "Dernière action"
+        case .it: return "Ultima azione"
+        case .es: return "Última jugada"
+        case .el: return "Τελευταία φάση"
+        }
+    }
+
+    public var playerComparisonHeader: String {
+        switch language {
+        case .en: return "Player-vs-Player Scouting Studio (H2H)"
+        case .de: return "Spieler-gegen-Spieler Scouting-Vergleich (H2H)"
+        case .fr: return "Duel Scouting Joueur contre Joueur (H2H)"
+        case .it: return "Confronto Scouting Giocatore vs Giocatore (H2H)"
+        case .es: return "Duelo Scouting Jugador vs Jugador (H2H)"
+        case .el: return "Σύγκριση Παικτών Πρόσωπο με Πρόσωπο (H2H)"
+        }
+    }
+
+    public var comparePlayerInH2HButton: String {
+        switch language {
+        case .en: return "Compare in Player H2H"
+        case .de: return "Im Spieler-H2H vergleichen"
+        case .fr: return "Comparer en Duel H2H"
+        case .it: return "Confronta in H2H Giocatori"
+        case .es: return "Comparar en Duelo H2H"
+        case .el: return "Σύγκριση στο H2H Παικτών"
+        }
+    }
+
+    public var recentPirFormLabel: String {
+        switch language {
+        case .en: return "Recent 5-Game PIR Form"
+        case .de: return "PIR-Form (Letzte 5 Spiele)"
+        case .fr: return "Forme PIR (5 derniers matchs)"
+        case .it: return "Forma PIR (Ultime 5 gare)"
+        case .es: return "Forma PIR (Últimos 5 partidos)"
+        case .el: return "Φόρμα PIR (Τελευταίοι 5 Αγώνες)"
+        }
+    }
+
+    public var playoffSimulatorHeader: String {
+        switch language {
+        case .en: return "Interactive Playoff & Play-In Simulator"
+        case .de: return "Interaktiver Playoff- & Play-In-Simulator"
+        case .fr: return "Simulateur Interactif Playoffs & Play-In"
+        case .it: return "Simulatore Interattivo Playoff & Play-In"
+        case .es: return "Simulador Interactivo de Playoffs y Play-In"
+        case .el: return "Διαδραστικός Προσομοιωτής Playoffs & Play-In"
+        }
+    }
+
+    public var playoffSimulatorSubtitle: String {
+        switch language {
+        case .en: return "Click winners on upcoming games to simulate H2H tiebreakers, Top-6 seeds & Play-In matchups"
+        case .de: return "Sieger kommender Spiele anklicken, um H2H-Tiebreaker, Top-6-Plätze & Play-In live zu simulieren"
+        case .fr: return "Cliquez sur les vainqueurs à venir pour simuler le classement H2H, le Top 6 et le Play-In"
+        case .it: return "Clicca sui vincitori delle prossime gare per simulare classifica H2H, Top 6 e Play-In"
+        case .es: return "Elige ganadores de próximos partidos para simular desempates H2H, Top 6 y Play-In"
+        case .el: return "Επιλέξτε νικητές επόμενων αγώνων για ζωντανή προσομοίωση ισοβαθμιών, 6άδας & Play-In"
+        }
+    }
+
+    public var autoFillFavoritesSimulatorButton: String {
+        switch language {
+        case .en: return "Auto-Pick Higher Seeds"
+        case .de: return "Favoriten automatisch tippen"
+        case .fr: return "Simuler favoris classement"
+        case .it: return "Simula favoriti classifica"
+        case .es: return "Autocompletar favoritos"
+        case .el: return "Αυτόματη επιλογή φαβορί"
+        }
+    }
+
+    public var resetSimulatorButton: String {
+        switch language {
+        case .en: return "Reset"
+        case .de: return "Zurücksetzen"
+        case .fr: return "Réinitialiser"
+        case .it: return "Ripristina"
+        case .es: return "Reiniciar"
+        case .el: return "Επαναφορά"
+        }
+    }
+
+    public func simulatedPicksBadge(_ count: Int) -> String {
+        switch language {
+        case .en: return "\(count) Simulated"
+        case .de: return "\(count) Simuliert"
+        case .fr: return "\(count) Simulés"
+        case .it: return "\(count) Simulati"
+        case .es: return "\(count) Simulados"
+        case .el: return "\(count) Προβλέψεις"
+        }
+    }
+
+    public var playInShowdownHeader: String {
+        switch language {
+        case .en: return "Play-In Showdown (#7–#10)"
+        case .de: return "Play-In Showdown (#7–#10)"
+        case .fr: return "Play-In Showdown (#7–#10)"
+        case .it: return "Play-In Showdown (#7–#10)"
+        case .es: return "Play-In Showdown (#7–#10)"
+        case .el: return "Αγώνες Play-In (#7–#10)"
+        }
+    }
+
+    public var quickJumpButtonLabel: String {
+        switch language {
+        case .en: return "Quick Jump"
+        case .de: return "Schnellsuche"
+        case .fr: return "Accès Rapide"
+        case .it: return " Ricerca Rapida"
+        case .es: return "Salto Rápido"
+        case .el: return "Γρήγορη Αναζήτηση"
+        }
+    }
+
+    public var quickJumpPlaceholder: String {
+        switch language {
+        case .en: return "Search 343 players, 20 clubs, games or tools (⌘K)…"
+        case .de: return "343 Spieler, 20 Vereine, Spiele oder Tools suchen (⌘K)…"
+        case .fr: return "Rechercher 343 joueurs, 20 clubs, matchs ou outils (⌘K)…"
+        case .it: return "Cerca 343 giocatori, 20 club, partite o strumenti (⌘K)…"
+        case .es: return "Buscar 343 jugadores, 20 clubes, partidos o herramientas (⌘K)…"
+        case .el: return "Αναζήτηση 343 παικτών, 20 ομάδων, αγώνων ή εργαλείων (⌘K)…"
+        }
+    }
+
+    public var quickJumpEmptyMessage: String {
+        switch language {
+        case .en: return "No matching players, clubs, or games found."
+        case .de: return "Keine passenden Spieler, Vereine oder Spiele gefunden."
+        case .fr: return "Aucun joueur, club ou match correspondant."
+        case .it: return "Nessun giocatore, club o partita trovata."
+        case .es: return "No se encontraron jugadores, clubes ni partidos."
+        case .el: return "Δεν βρέθηκαν παίκτες, ομάδες ή αγώνες."
+        }
+    }
 }
 
 public enum CourtsideTranslations {

@@ -126,8 +126,8 @@ struct CourtsideMacTestsRunner {
         check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0-beta.6", "v2.0.0-beta.4") > 0, "SemVer beta.6 > beta.4 failed")
         check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0", "v2.0.0-beta.6") > 0, "SemVer final vs beta failed")
         check(CourtsideLiveEngine.compareSemanticVersions("v2.0.0", "v2.0.0-beta.13") > 0, "SemVer v2.0.0 final vs beta.13 failed")
-        check(CourtsideLiveEngine.compareSemanticVersions("v2.0.2", "v2.0.1") > 0, "SemVer v2.0.2 vs v2.0.1 failed")
-        check(CourtsideLiveEngine.currentVersionName == "2.0.2" && CourtsideLiveEngine.currentBuildNumber == 40, "Expected official v2.0.2 (Build 40)")
+        check(CourtsideLiveEngine.compareSemanticVersions("v2.1.0", "v2.0.2") > 0, "SemVer v2.1.0 vs v2.0.2 failed")
+        check(CourtsideLiveEngine.currentVersionName == "2.1.0" && CourtsideLiveEngine.currentBuildNumber == 41, "Expected official v2.1.0 (Build 41)")
         check(CourtsideLiveEngine.formatCommaLastFirstName("SHORTS, TJ") == "TJ Shorts", "Expected 'TJ Shorts'")
         check(CourtsideLiveEngine.formatCommaLastFirstName("LUWAWU-CABARROT, TIMOTHE") == "Timothe Luwawu-Cabarrot", "Expected 'Timothe Luwawu-Cabarrot'")
 
@@ -236,9 +236,50 @@ struct CourtsideMacTestsRunner {
 
         let gameUrl = URL(string: "courtside://game/E2026_150?round=15")!
         check(CourtsideLiveEngine.parseCourtsideDeepLink(gameUrl) == .game(id: "E2026_150", round: 15), "Widget game deep-link failed")
+        check(CourtsideLiveEngine.parseCourtsideDeepLink(URL(string: "courtside://club/OLY")!) == .club(id: "OLY"), "Club deep-link failed")
+        check(CourtsideLiveEngine.parseCourtsideDeepLink(URL(string: "courtside://player/OLY_003469")!) == .player(id: "OLY_003469"), "Player deep-link failed")
         check(CourtsideLiveEngine.parseCourtsideDeepLink(URL(string: "courtside://standings")!) == .standings, "Widget standings deep-link failed")
         check(CourtsideLiveEngine.sharedWidgetSnapshotURL.path.hasSuffix("/Library/Application Support/EuroLeagueCourtside/widget_snapshot_v2.json"), "Real home widget snapshot URL resolution failed")
 
-        print("✅ All 10 EuroLeague Courtside 2.0 macOS test suites PASSED (\(decoded.teams.count) clubs, \(decoded.players.count) players, \(decoded.games.count) games verified)!")
+        // 11. v2.1 Suite: 2nd Club Widget Pinning, Player H2H Radar, Playoff Simulator & ⌘K Quick Jump
+        let olyTeam = decoded.teams.first { CourtsideAnalytics.canonicalClubId($0.id) == "OLY" } ?? decoded.teams[0]
+        let panTeam = decoded.teams.first { CourtsideAnalytics.canonicalClubId($0.id) == "PAN" } ?? decoded.teams[1]
+        let dualSnap = CourtsideLiveEngine.buildWidgetSnapshot(
+            seasonCode: decoded.seasonCode,
+            activeRound: 15,
+            language: .el,
+            themeMode: .light,
+            primaryTeam: bayern,
+            pinnedWidget1Team: olyTeam,
+            pinnedWidget2Team: panTeam,
+            games: decoded.games,
+            standings: decoded.teams
+        )
+        check(dualSnap.primaryTeamId == olyTeam.id && dualSnap.secondaryTeamCode == panTeam.code && dualSnap.secondarySpotlightGame != nil, "2nd Club Widget pinning failed")
+
+        let sortedStars = decoded.players.sorted { $0.pir > $1.pir }
+        let radarA = CourtsideAnalytics.computePlayerRadarProfile(player: sortedStars[0], games: decoded.games)
+        let radarB = CourtsideAnalytics.computePlayerRadarProfile(player: sortedStars[1], games: decoded.games)
+        check(radarA.axes.count == 5 && radarB.axes.count == 5 && radarA.pirNorm >= radarB.pirNorm, "Player H2H 5-axis radar calculation failed")
+
+        let upcomingGames = decoded.games.filter { $0.status != .final_ }.prefix(10)
+        var simPicks: [String: String] = [:]
+        for g in upcomingGames {
+            simPicks[g.id] = g.awayTeam.id
+        }
+        let simResult = CourtsideAnalytics.simulatePlayoffRace(teams: decoded.teams, games: decoded.games, simulatedWinners: simPicks)
+        check(simResult.simulatedStandings.count == 20 && simResult.quarterfinals.count == 4 && simResult.playInMatchups.count == 2, "Interactive Playoff & Play-In simulator failed")
+
+        let quickResults = CourtsideAnalytics.searchQuickJumpItems(
+            query: "Vezenkov",
+            activeRound: 15,
+            teams: decoded.teams,
+            players: decoded.players,
+            games: decoded.games,
+            strings: CourtsideTranslations.el
+        )
+        check(quickResults.contains { $0.title.contains("Vezenkov") }, "⌘K Quick Jump player search failed")
+
+        print("✅ All 11 EuroLeague Courtside 2.1 macOS test suites PASSED (\(decoded.teams.count) clubs, \(decoded.players.count) players, \(decoded.games.count) games verified)!")
     }
 }

@@ -696,6 +696,13 @@ internal fun SeasonLeadersAndComparisonScreen(
             }
 
             item {
+                PlayerHeadToHeadComparisonCard(
+                    players = players,
+                    language = LocalAppLanguage.current
+                )
+            }
+
+            item {
                 CourtsideGlassCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp)) {
                         Row(
@@ -1127,6 +1134,13 @@ internal fun SeasonLeadersAndComparisonScreen(
             }
 
             LazyColumn(modifier = Modifier.fillMaxSize()) {
+                item(key = "desktop_player_h2h") {
+                    PlayerHeadToHeadComparisonCard(
+                        players = players,
+                        language = LocalAppLanguage.current
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 itemsIndexed(matchupAndLeaguePlayers, key = { _, p -> p.id }) { idx, p ->
                     val isTeamA = matchesClubCode(p.teamId, teamA)
                     val isTeamB = matchesClubCode(p.teamId, teamB)
@@ -1294,5 +1308,101 @@ private fun TeamComparisonRadarCanvas(teamA: EuroLeagueTeam, teamB: EuroLeagueTe
 
         drawPath(pathB, color = Color(0x4400E676))
         drawPath(pathB, color = CourtsideDesignTokens.NeonMadeGreen, style = Stroke(width = 3.5f))
+    }
+}
+
+@Composable
+private fun PlayerHeadToHeadComparisonCard(
+    players: List<PlayerProfile>,
+    language: AppLanguage
+) {
+    val sorted = remember(players) { players.sortedByDescending { it.pir } }
+    if (sorted.size < 2) return
+    var playerAId by rememberSaveable { mutableStateOf(sorted[0].id) }
+    var playerBId by rememberSaveable { mutableStateOf(sorted[1].id) }
+    val pA = sorted.firstOrNull { it.id == playerAId } ?: sorted[0]
+    val pB = sorted.firstOrNull { it.id == playerBId } ?: sorted[1]
+
+    val title = when (language) {
+        AppLanguage.DE -> "⚔️ Spieler-gegen-Spieler Scouting (H2H)"
+        AppLanguage.FR -> "⚔️ Duel Scouting Joueur vs Joueur (H2H)"
+        AppLanguage.IT -> "⚔️ Confronto Giocatore vs Giocatore (H2H)"
+        AppLanguage.ES -> "⚔️ Duelo Jugador vs Jugador (H2H)"
+        AppLanguage.EL -> "⚔️ Σύγκριση Παικτών Πρόσωπο με Πρόσωπο (H2H)"
+        else -> "⚔️ Player-vs-Player Scouting Studio (H2H)"
+    }
+
+    CourtsideGlassCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = title,
+                color = CourtsideDesignTokens.PrimaryText,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 13.sp
+            )
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(sorted.take(18), key = { "h2hA_${it.id}" }) { cand ->
+                    val sel = cand.id == pA.id
+                    Surface(
+                        color = if (sel) CourtsideDesignTokens.EuroLeagueOrange else CourtsideDesignTokens.PillSurface,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.clickable { playerAId = cand.id }
+                    ) {
+                        Text(
+                            text = "${cand.name} (${cand.teamId})",
+                            color = if (sel) Color.White else CourtsideDesignTokens.PrimaryText,
+                            fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Medium,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(sorted.take(18), key = { "h2hB_${it.id}" }) { cand ->
+                    val sel = cand.id == pB.id
+                    Surface(
+                        color = if (sel) CourtsideDesignTokens.NeonMadeGreen else CourtsideDesignTokens.PillSurface,
+                        shape = RoundedCornerShape(8.dp),
+                        modifier = Modifier.clickable { playerBId = cand.id }
+                    ) {
+                        Text(
+                            text = "${cand.name} (${cand.teamId})",
+                            color = if (sel) Color(0xFF06150D) else CourtsideDesignTokens.PrimaryText,
+                            fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Medium,
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+            }
+
+            val stats = listOf(
+                Triple("PIR", pA.pir, pB.pir),
+                Triple("PPG", pA.ppg, pB.ppg),
+                Triple("RPG", pA.rpg, pB.rpg),
+                Triple("APG", pA.apg, pB.apg)
+            )
+            stats.forEach { (label, valA, valB) ->
+                val sum = (valA + valB).coerceAtLeast(0.1f)
+                val ratioA = (valA / sum).coerceIn(0.12f, 0.88f)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("$valA", color = CourtsideDesignTokens.EuroLeagueOrange, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                        Text(label, color = CourtsideDesignTokens.MutedText, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                        Text("$valB", color = CourtsideDesignTokens.NeonMadeGreen, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                    }
+                    Row(modifier = Modifier.fillMaxWidth().height(6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Box(modifier = Modifier.weight(ratioA).fillMaxHeight().background(CourtsideDesignTokens.EuroLeagueOrange, RoundedCornerShape(3.dp)))
+                        Box(modifier = Modifier.weight(1f - ratioA).fillMaxHeight().background(CourtsideDesignTokens.NeonMadeGreen, RoundedCornerShape(3.dp)))
+                    }
+                }
+            }
+        }
     }
 }

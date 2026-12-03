@@ -214,15 +214,80 @@ private fun formatStandingsGameDate(epochMillis: Long, includeTime: Boolean): St
     }.getOrDefault("")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StandingsScreen(
     standings: List<EuroLeagueTeam>,
+    games: List<EuroLeagueGame> = emptyList(),
     primaryTeam: EuroLeagueTeam,
     favoriteIds: Set<String>,
     isCompact: Boolean,
     onSelectTeam: (EuroLeagueTeam) -> Unit
 ) {
     val strings = LocalCourtsideStrings.current
+    val language = LocalAppLanguage.current
+    var showSimulator by rememberSaveable { mutableStateOf(false) }
+    var simulatedWinners by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    val upcomingRounds = remember(games) {
+        games.filter { it.status != GameStatus.FINAL }.map { it.round }.distinct().sorted()
+    }
+    var simulatorRound by rememberSaveable {
+        mutableIntStateOf(upcomingRounds.firstOrNull() ?: 15)
+    }
+
+    val baselineRankMap = remember(standings) {
+        standings.mapIndexed { idx, t -> t.id to (idx + 1) }.toMap()
+    }
+
+    val effectiveStandings = remember(standings, games, simulatedWinners) {
+        if (simulatedWinners.isEmpty()) {
+            standings
+        } else {
+            val extraWins = mutableMapOf<String, Int>()
+            val extraLosses = mutableMapOf<String, Int>()
+            val extraDiff = mutableMapOf<String, Int>()
+            games.forEach { g ->
+                if (g.status != GameStatus.FINAL) {
+                    val winId = simulatedWinners[g.id]
+                    if (winId != null) {
+                        val homeWon = matchesClubCode(winId, g.homeTeam)
+                        val wTeamId = if (homeWon) g.homeTeam.id else g.awayTeam.id
+                        val lTeamId = if (homeWon) g.awayTeam.id else g.homeTeam.id
+                        extraWins[wTeamId] = (extraWins[wTeamId] ?: 0) + 1
+                        extraLosses[lTeamId] = (extraLosses[lTeamId] ?: 0) + 1
+                        extraDiff[wTeamId] = (extraDiff[wTeamId] ?: 0) + 7
+                        extraDiff[lTeamId] = (extraDiff[lTeamId] ?: 0) - 7
+                    }
+                }
+            }
+            standings.map { club ->
+                val wAdd = extraWins.entries.firstOrNull { matchesClubCode(it.key, club) }?.value ?: 0
+                val lAdd = extraLosses.entries.firstOrNull { matchesClubCode(it.key, club) }?.value ?: 0
+                val dAdd = extraDiff.entries.firstOrNull { matchesClubCode(it.key, club) }?.value ?: 0
+                club.copy(
+                    wins = club.wins + wAdd,
+                    losses = club.losses + lAdd,
+                    pointsFor = club.pointsFor + (if (wAdd + lAdd > 0) wAdd * 84 + lAdd * 77 else 0),
+                    pointsAgainst = club.pointsAgainst + (if (wAdd + lAdd > 0) wAdd * 77 + lAdd * 84 else 0)
+                )
+            }.sortedWith(
+                compareByDescending<EuroLeagueTeam> { it.wins }
+                    .thenBy { it.losses }
+                    .thenByDescending { it.pointDiff }
+                    .thenByDescending { it.pointsFor }
+            )
+        }
+    }
+
+    val simToggleLabel = when (language) {
+        AppLanguage.DE -> "🔮 Playoff-Simulator"
+        AppLanguage.FR -> "🔮 Simulateur Playoffs"
+        AppLanguage.IT -> "🔮 Simulatore Playoff"
+        AppLanguage.ES -> "🔮 Simulador Playoffs"
+        AppLanguage.EL -> "🔮 Προσομοιωτής Playoffs"
+        else -> "🔮 Playoff Simulator"
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -230,7 +295,6 @@ internal fun StandingsScreen(
             .padding(if (isCompact) 12.dp else 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Kopfbereich: Fokus zu 100% auf die echte EuroLeague-Tabelle (ohne Playoff/Play-In-Projektionen)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -251,12 +315,154 @@ internal fun StandingsScreen(
                     fontWeight = FontWeight.SemiBold
                 )
             }
-            if (!isCompact) {
-                CourtsideLivePill(
-                    badgeText = strings.regularSeasonLabel,
-                    detailText = "${standings.size} ${strings.clubsSuffix}",
-                    badgeColor = CourtsideDesignTokens.EuroLeagueOrange
-                )
+            if (upcomingRounds.isNotEmpty()) {
+                Surface(
+                    color = if (showSimulator) CourtsideDesignTokens.EuroLeagueOrange else CourtsideDesignTokens.CardSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier
+                        .border(1.dp, CourtsideDesignTokens.EuroLeagueOrange, RoundedCornerShape(10.dp))
+                        .clickable { showSimulator = !showSimulator }
+                        .pointerHoverIcon(PointerIcon.Hand)
+                ) {
+                    Text(
+                        text = if (simulatedWinners.isEmpty()) simToggleLabel else "$simToggleLabel (${simulatedWinners.size})",
+                        color = if (showSimulator) Color.White else CourtsideDesignTokens.EuroLeagueOrange,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    )
+                }
+            }
+        }
+
+        if (showSimulator && upcomingRounds.isNotEmpty()) {
+            val activeSimRound = if (simulatorRound in upcomingRounds) simulatorRound else upcomingRounds.first()
+            val roundGames = games.filter { it.round == activeSimRound && it.status != GameStatus.FINAL }
+            CourtsideGlassCard(isSelected = simulatedWinners.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "$simToggleLabel • ${strings.roundPrefix} $activeSimRound",
+                            color = CourtsideDesignTokens.PrimaryText,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 13.sp
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val prevIdx = upcomingRounds.indexOf(activeSimRound) - 1
+                            if (prevIdx >= 0) {
+                                Text(
+                                    text = "◀ R${upcomingRounds[prevIdx]}",
+                                    color = CourtsideDesignTokens.EuroLeagueOrange,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.clickable { simulatorRound = upcomingRounds[prevIdx] }.padding(4.dp)
+                                )
+                            }
+                            val nextIdx = upcomingRounds.indexOf(activeSimRound) + 1
+                            if (nextIdx < upcomingRounds.size) {
+                                Text(
+                                    text = "R${upcomingRounds[nextIdx]} ▶",
+                                    color = CourtsideDesignTokens.EuroLeagueOrange,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.clickable { simulatorRound = upcomingRounds[nextIdx] }.padding(4.dp)
+                                )
+                            }
+                            if (simulatedWinners.isNotEmpty()) {
+                                Text(
+                                    text = "↺ Reset",
+                                    color = CourtsideDesignTokens.NeonMissedRed,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 11.sp,
+                                    modifier = Modifier.clickable { simulatedWinners = emptyMap() }.padding(4.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(roundGames, key = { "sim_${it.id}" }) { g ->
+                            val picked = simulatedWinners[g.id]
+                            val homePicked = picked == g.homeTeam.id
+                            val awayPicked = picked == g.awayTeam.id
+                            Row(
+                                modifier = Modifier
+                                    .background(CourtsideDesignTokens.PillSurface, RoundedCornerShape(10.dp))
+                                    .padding(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Surface(
+                                    color = if (homePicked) CourtsideDesignTokens.EuroLeagueOrange else CourtsideDesignTokens.CardSurface,
+                                    shape = RoundedCornerShape(7.dp),
+                                    modifier = Modifier.clickable {
+                                        simulatedWinners = if (homePicked) simulatedWinners - g.id else simulatedWinners + (g.id to g.homeTeam.id)
+                                    }
+                                ) {
+                                    Text(
+                                        text = g.homeTeam.code,
+                                        color = if (homePicked) Color.White else CourtsideDesignTokens.PrimaryText,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    )
+                                }
+                                Text("vs", color = CourtsideDesignTokens.MutedText, fontSize = 10.sp)
+                                Surface(
+                                    color = if (awayPicked) CourtsideDesignTokens.EuroLeagueOrange else CourtsideDesignTokens.CardSurface,
+                                    shape = RoundedCornerShape(7.dp),
+                                    modifier = Modifier.clickable {
+                                        simulatedWinners = if (awayPicked) simulatedWinners - g.id else simulatedWinners + (g.id to g.awayTeam.id)
+                                    }
+                                ) {
+                                    Text(
+                                        text = g.awayTeam.code,
+                                        color = if (awayPicked) Color.White else CourtsideDesignTokens.PrimaryText,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 11.sp,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    if (effectiveStandings.size >= 10) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            val pairs = listOf(0 to 7, 1 to 6, 2 to 5, 3 to 4)
+                            pairs.forEachIndexed { i, (hi, lo) ->
+                                Surface(color = CourtsideDesignTokens.PillSurface, shape = RoundedCornerShape(50)) {
+                                    Text(
+                                        text = "QF${i + 1}: #${hi + 1} ${effectiveStandings[hi].code} vs #${lo + 1} ${effectiveStandings[lo].code}",
+                                        color = CourtsideDesignTokens.NeonMadeGreen,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            Surface(color = CourtsideDesignTokens.PillSurface, shape = RoundedCornerShape(50)) {
+                                Text(
+                                    text = "PI: #7 ${effectiveStandings[6].code} vs #8 ${effectiveStandings[7].code} • #9 ${effectiveStandings[8].code} vs #10 ${effectiveStandings[9].code}",
+                                    color = CourtsideDesignTokens.EuroLeagueOrange,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -350,8 +556,10 @@ internal fun StandingsScreen(
                 HorizontalDivider(color = CourtsideDesignTokens.SubtleGlassBorder)
 
                 LazyColumn(modifier = Modifier.fillMaxSize()) {
-                    itemsIndexed(standings, key = { _, t -> t.id }) { index, team ->
+                    itemsIndexed(effectiveStandings, key = { _, t -> t.id }) { index, team ->
                         val rank = index + 1
+                        val oldRank = baselineRankMap[team.id] ?: rank
+                        val seedDelta = oldRank - rank
                         val isMyTeam = matchesClubCode(primaryTeam.id, team)
                         val isFav = isMyTeam || favoriteIds.any { matchesClubCode(it, team) }
                         val gamesPlayed = team.wins + team.losses
@@ -371,12 +579,23 @@ internal fun StandingsScreen(
                                 .padding(horizontal = 4.dp, vertical = if (isCompact) 9.dp else 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            val rankText = when {
+                                seedDelta > 0 -> "$rank ▲$seedDelta"
+                                seedDelta < 0 -> "$rank ▼${kotlin.math.abs(seedDelta)}"
+                                else -> "$rank"
+                            }
                             Text(
-                                text = "$rank",
-                                modifier = Modifier.width(if (isCompact) 24.dp else 32.dp),
-                                color = if (rank <= 3) CourtsideDesignTokens.PrimaryText else CourtsideDesignTokens.MutedText,
-                                fontWeight = if (rank <= 3 || isMyTeam) FontWeight.ExtraBold else FontWeight.SemiBold,
-                                fontSize = 13.sp
+                                text = rankText,
+                                modifier = Modifier.width(if (isCompact) 36.dp else 46.dp),
+                                color = when {
+                                    seedDelta > 0 -> CourtsideDesignTokens.NeonMadeGreen
+                                    seedDelta < 0 -> CourtsideDesignTokens.NeonMissedRed
+                                    rank <= 6 -> CourtsideDesignTokens.PrimaryText
+                                    else -> CourtsideDesignTokens.MutedText
+                                },
+                                fontWeight = if (rank <= 6 || isMyTeam || seedDelta != 0) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                fontSize = 12.sp,
+                                maxLines = 1
                             )
                             Row(
                                 modifier = Modifier.weight(if (isCompact) 3.1f else 3.4f),

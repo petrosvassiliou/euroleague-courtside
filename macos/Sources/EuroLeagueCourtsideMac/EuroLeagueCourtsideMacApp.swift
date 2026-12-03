@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import Combine
+import CoreSpotlight
 import CourtsideCore
 
 @main
@@ -49,6 +50,16 @@ struct EuroLeagueCourtsideMacApp: App {
                 }
                 .keyboardShortcut("r", modifiers: [.command])
 
+                Button("Quick Jump…") {
+                    Task { @MainActor in CourtsideViewModel.shared.showCommandPalette = true }
+                }
+                .keyboardShortcut("k", modifiers: [.command])
+
+                Button("Live Scorebug Mini-Player") {
+                    Task { @MainActor in CourtsideViewModel.shared.toggleScorebug() }
+                }
+                .keyboardShortcut("p", modifiers: [.command, .shift])
+
                 Button("Toggle Light / Dark Liquid Glass") {
                     Task { @MainActor in
                         let vm = CourtsideViewModel.shared
@@ -69,8 +80,9 @@ struct EuroLeagueCourtsideMacApp: App {
 // MARK: - AppKit Delegate & Native macOS Status Bar Live Scoreboard
 
 @MainActor
-final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
+final class CourtsideAppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var statusItem: NSStatusItem?
+    private var scorebugPanel: NSPanel?
     private var cancellables = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -78,6 +90,7 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
         let vm = CourtsideViewModel.shared
         vm.startBackgroundServicesIfNeeded()
         setupNativeMenuBarLiveScoreboard(vm: vm)
+        setupFloatingScorebugObserver(vm: vm)
 
         if CommandLine.arguments.contains("--smoke-test-ui") {
             runAutomatedUiSmokeTest(vm: vm)
@@ -91,6 +104,71 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
         NSApplication.shared.activate(ignoringOtherApps: true)
         NSApplication.shared.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
         CourtsideViewModel.shared.handleDeepLink(first)
+    }
+
+    func application(
+        _ application: NSApplication,
+        continue userActivity: NSUserActivity,
+        restorationHandler: @escaping ([any NSUserActivityRestoring]) -> Void
+    ) -> Bool {
+        if userActivity.activityType == CSSearchableItemActionType,
+           let identifier = userActivity.userInfo?[CSSearchableItemActivityIdentifier] as? String {
+            NSApplication.shared.activate(ignoringOtherApps: true)
+            NSApplication.shared.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+            CourtsideViewModel.shared.handleSpotlightIdentifier(identifier)
+            return true
+        }
+        return false
+    }
+
+    private func setupFloatingScorebugObserver(vm: CourtsideViewModel) {
+        vm.$isScorebugVisible
+            .receive(on: RunLoop.main)
+            .sink { [weak self] visible in
+                self?.updateScorebugPanelVisibility(vm: vm, visible: visible)
+            }
+            .store(in: &cancellables)
+    }
+
+    private func updateScorebugPanelVisibility(vm: CourtsideViewModel, visible: Bool) {
+        if visible {
+            if scorebugPanel == nil {
+                let panel = NSPanel(
+                    contentRect: NSRect(x: 0, y: 0, width: 356, height: 126),
+                    styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
+                    backing: .buffered,
+                    defer: false
+                )
+                panel.level = .floating
+                panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+                panel.isFloatingPanel = true
+                panel.hidesOnDeactivate = false
+                panel.isMovableByWindowBackground = true
+                panel.titleVisibility = .hidden
+                panel.titlebarAppearsTransparent = true
+                panel.isOpaque = false
+                panel.backgroundColor = .clear
+                panel.hasShadow = true
+                panel.standardWindowButton(.closeButton)?.isHidden = true
+                panel.standardWindowButton(.miniaturizeButton)?.isHidden = true
+                panel.standardWindowButton(.zoomButton)?.isHidden = true
+                panel.delegate = self
+                panel.contentView = NSHostingView(rootView: LiveScorebugFloatingView(vm: vm))
+                if let screen = NSScreen.main?.visibleFrame {
+                    panel.setFrameOrigin(NSPoint(x: screen.maxX - 380, y: screen.maxY - 156))
+                }
+                self.scorebugPanel = panel
+            }
+            scorebugPanel?.orderFrontRegardless()
+        } else {
+            scorebugPanel?.orderOut(nil)
+        }
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        if let win = notification.object as? NSWindow, win === scorebugPanel {
+            CourtsideViewModel.shared.isScorebugVisible = false
+        }
     }
 
     private func setupNativeMenuBarLiveScoreboard(vm: CourtsideViewModel) {
@@ -151,6 +229,14 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
         }
 
         menu.addItem(.separator())
+        let scorebugItem = NSMenuItem(title: "📺 \(vm.strings.popOutScorebugButton)", action: #selector(toggleScorebugFromMenu), keyEquivalent: "P")
+        scorebugItem.target = self
+        menu.addItem(scorebugItem)
+
+        let quickJumpItem = NSMenuItem(title: "🔍 \(vm.strings.quickJumpButtonLabel) (⌘K)", action: #selector(openQuickJumpFromMenu), keyEquivalent: "k")
+        quickJumpItem.target = self
+        menu.addItem(quickJumpItem)
+
         let syncItem = NSMenuItem(title: vm.strings.liveSyncButton, action: #selector(triggerSyncFromMenu), keyEquivalent: "r")
         syncItem.target = self
         menu.addItem(syncItem)
@@ -183,6 +269,16 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
         Task { @MainActor in
             await CourtsideViewModel.shared.triggerLiveSync(silent: false)
         }
+    }
+
+    @objc private func toggleScorebugFromMenu() {
+        CourtsideViewModel.shared.toggleScorebug()
+    }
+
+    @objc private func openQuickJumpFromMenu() {
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        NSApplication.shared.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+        CourtsideViewModel.shared.showCommandPalette = true
     }
 
     @objc private func bringWindowToFront() {
@@ -224,6 +320,17 @@ final class CourtsideAppDelegate: NSObject, NSApplicationDelegate {
             vm.reminderSheetGame = vm.games.first
             try? await Task.sleep(nanoseconds: 180_000_000)
             vm.reminderSheetGame = nil
+
+            // Smoke-test ⌘K Command Palette & Floating Live Scorebug NSPanel
+            vm.showCommandPalette = true
+            vm.commandPaletteQuery = "Vezenkov"
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            vm.commandPaletteQuery = ""
+            vm.showCommandPalette = false
+
+            vm.toggleScorebug()
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            vm.isScorebugVisible = false
 
             vm.selectThemeMode(.dark)
             try? await Task.sleep(nanoseconds: 180_000_000)
@@ -408,6 +515,10 @@ struct MacRootShellView: View {
             OnboardingSheet(vm: vm)
                 .environment(\.glassPalette, vm.palette)
         }
+        .sheet(isPresented: $vm.showCommandPalette) {
+            CommandPaletteSheet(vm: vm)
+                .environment(\.glassPalette, vm.palette)
+        }
     }
 
     private var nativeMacSidebar: some View {
@@ -460,6 +571,24 @@ struct MacRootShellView: View {
     @ToolbarContentBuilder
     private var nativeMacWindowToolbar: some ToolbarContent {
         ToolbarItemGroup(placement: .primaryAction) {
+            Button {
+                vm.showCommandPalette = true
+            } label: {
+                Label(vm.strings.quickJumpButtonLabel, systemImage: "magnifyingglass")
+            }
+            .help("\(vm.strings.quickJumpButtonLabel) (⌘K)")
+
+            Button {
+                vm.toggleScorebug()
+            } label: {
+                Label(
+                    vm.strings.popOutScorebugButton,
+                    systemImage: vm.isScorebugVisible ? "pip.exit" : "pip.enter"
+                )
+            }
+            .tint(vm.isScorebugVisible ? palette.euroLeagueOrange : nil)
+            .help("\(vm.strings.popOutScorebugButton) (⌘⇧P)")
+
             Menu {
                 ForEach(AppLanguage.allCases) { lang in
                     Toggle(isOn: Binding(

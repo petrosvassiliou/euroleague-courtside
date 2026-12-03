@@ -266,6 +266,12 @@ struct MatchCenterView: View {
                 Label(vm.strings.refreshMatchLiveAction, systemImage: "arrow.triangle.2.circlepath")
             }
 
+            Button {
+                vm.toggleScorebug(for: game)
+            } label: {
+                Label(vm.strings.popOutScorebugButton, systemImage: "pip.enter")
+            }
+
             Divider()
 
             Button {
@@ -406,6 +412,16 @@ struct MatchCenterView: View {
                         Text("OT \(otH):\(otA)")
                             .foregroundStyle(palette.euroLeagueOrange)
                     }
+                    Button {
+                        vm.toggleScorebug(for: game)
+                    } label: {
+                        Label(vm.strings.popOutScorebugButton, systemImage: "pip.enter")
+                            .singleLinePill()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.mini)
+                    .tint(palette.euroLeagueOrange)
+                    .fixedSize(horizontal: true, vertical: false)
                 }
                 .font(.system(size: 11, weight: .heavy, design: .monospaced))
                 .foregroundStyle(palette.secondaryText)
@@ -416,6 +432,15 @@ struct MatchCenterView: View {
                         .lineLimit(1)
                         .foregroundStyle(palette.secondaryText)
                     Spacer(minLength: 8)
+                    Button {
+                        vm.toggleScorebug(for: game)
+                    } label: {
+                        Label(vm.strings.popOutScorebugButton, systemImage: "pip.enter")
+                            .singleLinePill()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .fixedSize(horizontal: true, vertical: false)
                     Button {
                         vm.exportSingleGameToAppleCalendar(game)
                     } label: {

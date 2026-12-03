@@ -2,6 +2,7 @@ import SwiftUI
 import AppKit
 import UserNotifications
 import WidgetKit
+import CoreSpotlight
 import CourtsideCore
 
 public enum MacCourtsideTab: String, CaseIterable, Identifiable {
@@ -52,6 +53,21 @@ final class CourtsideViewModel: ObservableObject {
     @Published var selectedPlayerProfile: PlayerProfile? = nil
     @Published var reminderSheetGame: EuroLeagueGame? = nil
     @Published var showOnboardingSheet: Bool = false
+    @Published var showCommandPalette: Bool = false
+    @Published var commandPaletteQuery: String = ""
+
+    // v2.1 Live Broadcast Scorebug Mini-Player, Player H2H & Playoff Simulator
+    @Published var isScorebugVisible: Bool = false
+    @Published var scorebugGameId: String? = nil
+    @Published var comparisonPlayerAId: String = ""
+    @Published var comparisonPlayerBId: String = ""
+    @Published var showPlayoffSimulator: Bool = false
+    @Published var simulatorRound: Int = 15
+    @Published var simulatedWinners: [String: String] = [:]
+
+    // v2.1 Per-Widget Club Pinning ("" = Follow My Team automatically)
+    @Published var widgetPinnedClub1Id: String = ""
+    @Published var widgetPinnedClub2Id: String = "PAN"
 
     // Dataset State
     @Published var teams: [EuroLeagueTeam] = []
@@ -150,6 +166,8 @@ final class CourtsideViewModel: ObservableObject {
         self.betaUpdatesEnabled = defaults.object(forKey: "courtside.betaUpdates") as? Bool ?? true
         self.comparisonTeamAId = savedTeam
         self.comparisonTeamBId = savedTeam == "PAN" ? "OLY" : "PAN"
+        self.widgetPinnedClub1Id = defaults.string(forKey: "courtside.widgetPinClub1") ?? ""
+        self.widgetPinnedClub2Id = defaults.string(forKey: "courtside.widgetPinClub2") ?? (savedTeam == "PAN" ? "OLY" : "PAN")
 
         if let rawRemindersData = defaults.data(forKey: "courtside.perGameReminders"),
            let decoded = try? JSONDecoder().decode([String: Set<GameReminderType>].self, from: rawRemindersData) {
@@ -172,6 +190,7 @@ final class CourtsideViewModel: ObservableObject {
         applySystemWindowAppearance()
         publishWidgetSnapshot()
         registerMacOSWidgetExtension()
+        indexSpotlightItems()
         requestNotificationAuthorizationIfAvailable()
         startAdaptiveLiveTicker()
         Task { await checkForUpdates(manual: false) }
@@ -305,11 +324,173 @@ final class CourtsideViewModel: ObservableObject {
         case .game(let id, let round):
             let resolvedRound = round ?? games.first(where: { $0.id == id })?.round ?? activeRound
             openGameInMatchCenter(gameId: id, round: resolvedRound)
+        case .club(let clubId):
+            let canon = CourtsideAnalytics.canonicalClubId(clubId)
+            if let team = standings.first(where: { CourtsideAnalytics.canonicalClubId($0.id) == canon }) {
+                selectedStandingsTeam = team
+                selectedTab = .standings
+            }
+        case .player(let playerId):
+            if let prof = players.first(where: { $0.id == playerId }) {
+                selectedPlayerProfile = prof
+            }
         case .standings:
             selectedStandingsTeam = nil
             selectedTab = .standings
         case .myTeam:
             selectedTab = .myTeam
+        }
+    }
+
+    // MARK: - v2.1 Widget Pinning, Live Scorebug, Player H2H, Playoff Simulator & Spotlight / ⌘K
+
+    func setWidgetPinnedClub1(_ clubId: String) {
+        widgetPinnedClub1Id = clubId
+        defaults.set(clubId, forKey: "courtside.widgetPinClub1")
+        publishWidgetSnapshot()
+    }
+
+    func setWidgetPinnedClub2(_ clubId: String) {
+        widgetPinnedClub2Id = clubId
+        defaults.set(clubId, forKey: "courtside.widgetPinClub2")
+        publishWidgetSnapshot()
+    }
+
+    var activeScorebugGame: EuroLeagueGame? {
+        if let gid = scorebugGameId, let match = games.first(where: { $0.id == gid }) {
+            return match
+        }
+        if let sel = selectedGameId, let match = games.first(where: { $0.id == sel }) {
+            return match
+        }
+        return CourtsideLiveEngine.resolveSpotlightGameForClub(clubId: primaryTeamId, activeRound: activeRound, games: games)
+    }
+
+    func toggleScorebug(for game: EuroLeagueGame? = nil) {
+        if let game {
+            scorebugGameId = game.id
+            isScorebugVisible = true
+            Task { await refreshSelectedGameFullGamecast(game) }
+        } else if isScorebugVisible {
+            isScorebugVisible = false
+        } else {
+            scorebugGameId = activeScorebugGame?.id
+            isScorebugVisible = true
+            if let g = activeScorebugGame {
+                Task { await refreshSelectedGameFullGamecast(g) }
+            }
+        }
+    }
+
+    func openPlayerInH2H(_ player: PlayerProfile) {
+        if comparisonPlayerAId.isEmpty || comparisonPlayerAId == player.id {
+            comparisonPlayerAId = player.id
+            if comparisonPlayerBId.isEmpty || comparisonPlayerBId == player.id {
+                comparisonPlayerBId = players.sorted { $0.pir > $1.pir }.first(where: { $0.id != player.id })?.id ?? ""
+            }
+        } else {
+            comparisonPlayerBId = player.id
+        }
+        selectedPlayerProfile = nil
+        selectedTab = .analytics
+    }
+
+    func toggleSimulatedWinner(game: EuroLeagueGame, winnerId: String) {
+        if simulatedWinners[game.id] == winnerId {
+            simulatedWinners.removeValue(forKey: game.id)
+        } else {
+            simulatedWinners[game.id] = winnerId
+        }
+    }
+
+    func autoPickHigherSeedsInSimulator() {
+        let rankMap = Dictionary(uniqueKeysWithValues: standings.enumerated().map { (CourtsideAnalytics.canonicalClubId($1.id), $0 + 1) })
+        let targetGames = games.filter { $0.status != .final_ && $0.round == simulatorRound }
+        for g in targetGames {
+            let hRank = rankMap[CourtsideAnalytics.canonicalClubId(g.homeTeam.id)] ?? 20
+            let aRank = rankMap[CourtsideAnalytics.canonicalClubId(g.awayTeam.id)] ?? 20
+            simulatedWinners[g.id] = hRank <= aRank ? g.homeTeam.id : g.awayTeam.id
+        }
+    }
+
+    func resetPlayoffSimulator() {
+        simulatedWinners.removeAll()
+    }
+
+    func executeQuickJump(_ item: CourtsideAnalytics.QuickJumpItem) {
+        showCommandPalette = false
+        commandPaletteQuery = ""
+        switch item.kind {
+        case .action(let code):
+            switch code {
+            case "scorebug":
+                toggleScorebug()
+            case "simulator":
+                selectedStandingsTeam = nil
+                showPlayoffSimulator = true
+                simulatorRound = activeRound
+                selectedTab = .standings
+            case "player_h2h":
+                selectedTab = .analytics
+            case "sync":
+                Task { await triggerLiveSync(silent: false) }
+            case "theme":
+                selectThemeMode(themeMode.toggled())
+            default:
+                break
+            }
+        case .club(let clubId):
+            let canon = CourtsideAnalytics.canonicalClubId(clubId)
+            if let team = standings.first(where: { CourtsideAnalytics.canonicalClubId($0.id) == canon }) {
+                selectedStandingsTeam = team
+                selectedTab = .standings
+            }
+        case .player(let playerId):
+            if let prof = players.first(where: { $0.id == playerId }) {
+                selectedPlayerProfile = prof
+            }
+        case .game(let id, let round):
+            openGameInMatchCenter(gameId: id, round: round)
+        }
+    }
+
+    func handleSpotlightIdentifier(_ identifier: String) {
+        if identifier.hasPrefix("club:") {
+            let cid = String(identifier.dropFirst("club:".count))
+            let canon = CourtsideAnalytics.canonicalClubId(cid)
+            if let team = standings.first(where: { CourtsideAnalytics.canonicalClubId($0.id) == canon }) {
+                selectedStandingsTeam = team
+                selectedTab = .standings
+            }
+        } else if identifier.hasPrefix("player:") {
+            let pid = String(identifier.dropFirst("player:".count))
+            if let prof = players.first(where: { $0.id == pid }) {
+                selectedPlayerProfile = prof
+            }
+        }
+    }
+
+    func indexSpotlightItems() {
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        let clubsSnap = standings
+        let playersSnap = players
+        Task.detached(priority: .background) {
+            var items: [CSSearchableItem] = []
+            for (idx, club) in clubsSnap.enumerated() {
+                let attrs = CSSearchableItemAttributeSet(contentType: .text)
+                attrs.title = "\(club.name) (\(club.code))"
+                attrs.contentDescription = "EuroLeague #\(idx + 1) • \(club.wins)W–\(club.losses)L • \(club.arena), \(club.city)"
+                attrs.keywords = [club.name, club.code, club.city, "EuroLeague", "Courtside"]
+                items.append(CSSearchableItem(uniqueIdentifier: "club:\(club.id)", domainIdentifier: "com.euroleague.courtside.clubs", attributeSet: attrs))
+            }
+            for p in playersSnap {
+                let attrs = CSSearchableItemAttributeSet(contentType: .text)
+                attrs.title = "\(p.name) (#\(p.number) • \(p.teamId))"
+                attrs.contentDescription = String(format: "%@ • %.1f PPG • %.1f RPG • %.1f APG • %.1f PIR", p.position, p.ppg, p.rpg, p.apg, p.pir)
+                attrs.keywords = [p.name, p.teamId, p.nationality, "EuroLeague", "Courtside"]
+                items.append(CSSearchableItem(uniqueIdentifier: "player:\(p.id)", domainIdentifier: "com.euroleague.courtside.players", attributeSet: attrs))
+            }
+            CSSearchableIndex.default().indexSearchableItems(items, completionHandler: nil)
         }
     }
 
@@ -485,19 +666,36 @@ final class CourtsideViewModel: ObservableObject {
         }
 
         ensureSelectedGameInRound()
+        simulatorRound = activeRound
+        let topByPir = players.sorted { $0.pir > $1.pir }
+        if comparisonPlayerAId.isEmpty, let p1 = topByPir.first {
+            comparisonPlayerAId = p1.id
+        }
+        if comparisonPlayerBId.isEmpty, let p2 = topByPir.dropFirst().first {
+            comparisonPlayerBId = p2.id
+        }
         publishWidgetSnapshot()
     }
 
     func publishWidgetSnapshot() {
         guard !games.isEmpty else { return }
+        let currentStandings = standings
+        let pinned1: EuroLeagueTeam? = widgetPinnedClub1Id.isEmpty ? nil : currentStandings.first {
+            CourtsideAnalytics.canonicalClubId($0.id) == CourtsideAnalytics.canonicalClubId(widgetPinnedClub1Id)
+        }
+        let pinned2: EuroLeagueTeam? = currentStandings.first {
+            CourtsideAnalytics.canonicalClubId($0.id) == CourtsideAnalytics.canonicalClubId(widgetPinnedClub2Id)
+        }
         let snap = CourtsideLiveEngine.buildWidgetSnapshot(
             seasonCode: seasonCode,
             activeRound: activeRound,
             language: language,
             themeMode: themeMode,
             primaryTeam: primaryTeam,
+            pinnedWidget1Team: pinned1,
+            pinnedWidget2Team: pinned2,
             games: games,
-            standings: standings
+            standings: currentStandings
         )
         Task.detached(priority: .utility) {
             try? CourtsideLiveEngine.saveWidgetSnapshot(snap)

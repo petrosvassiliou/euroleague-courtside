@@ -78,6 +78,16 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
+        <!-- Per-Widget Club Pinning Configuration Activity (Android Home-Screen Reconfigurable Widget) -->
+        <activity
+            android:name=".widget.CourtsideWidgetConfigActivity"
+            android:exported="true"
+            android:theme="@style/Theme.EuroLeagueCourtside">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <!-- Android Home-Screen Courtside Widget (Next Tip-Off & Live Scoreboard) -->
         <receiver
             android:name=".widget.CourtsideAppWidgetProvider"

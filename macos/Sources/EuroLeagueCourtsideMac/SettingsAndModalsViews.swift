@@ -132,6 +132,30 @@ struct MacSettingsWindowView: View {
             }
 
             Section(vm.strings.widgetsSectionTitle) {
+                Picker(selection: Binding(
+                    get: { vm.widgetPinnedClub1Id },
+                    set: { vm.setWidgetPinnedClub1($0) }
+                )) {
+                    Text("★ \(vm.strings.widgetFollowMyTeamOption)").tag("")
+                    Divider()
+                    ForEach(vm.standings) { club in
+                        Text("\(club.name) (\(club.code))").tag(club.id)
+                    }
+                } label: {
+                    Label(vm.strings.widgetPinClub1Label, systemImage: "1.circle.fill")
+                }
+
+                Picker(selection: Binding(
+                    get: { vm.widgetPinnedClub2Id },
+                    set: { vm.setWidgetPinnedClub2($0) }
+                )) {
+                    ForEach(vm.standings) { club in
+                        Text("\(club.name) (\(club.code))").tag(club.id)
+                    }
+                } label: {
+                    Label(vm.strings.widgetPinClub2Label, systemImage: "2.circle.fill")
+                }
+
                 LabeledContent(vm.strings.addWidgetFieldLabel) {
                     Text(vm.strings.addWidgetHintText)
                         .font(.system(size: 11.5, weight: .medium))
@@ -139,7 +163,7 @@ struct MacSettingsWindowView: View {
                 }
 
                 LabeledContent(vm.strings.availableWidgetsFieldLabel) {
-                    Text("Courtside Live & Matchday (S, M, L) • EuroLeague Standings (M, L)")
+                    Text("Courtside Live & Matchday • \(vm.strings.secondaryWidgetDisplayName) • EuroLeague Standings")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
                 }
@@ -341,6 +365,16 @@ struct PlayerScoutingSheet: View {
                         .foregroundStyle(palette.neonMadeGreen)
                 }
                 Spacer()
+                Button {
+                    vm.openPlayerInH2H(player)
+                } label: {
+                    Label(vm.strings.comparePlayerInH2HButton, systemImage: "person.2.fill")
+                        .singleLinePill()
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(palette.euroLeagueOrange)
+                .controlSize(.small)
+
                 Button {
                     vm.selectedPlayerProfile = nil
                 } label: {
@@ -616,5 +650,261 @@ struct OnboardingSheet: View {
         .padding(22)
         .frame(width: 600)
         .background(palette.mode.isLight ? Color(red: 0.96, green: 0.97, blue: 0.99) : Color(red: 0.08, green: 0.09, blue: 0.13))
+    }
+}
+
+// MARK: - GLOBAL MODAL 4: ⌘K QUICK-SWITCHER COMMAND PALETTE
+
+struct CommandPaletteSheet: View {
+    @ObservedObject var vm: CourtsideViewModel
+    @Environment(\.glassPalette) private var palette
+
+    private var results: [CourtsideAnalytics.QuickJumpItem] {
+        CourtsideAnalytics.searchQuickJumpItems(
+            query: vm.commandPaletteQuery,
+            activeRound: vm.activeRound,
+            teams: vm.standings,
+            players: vm.players,
+            games: vm.games,
+            strings: vm.strings
+        )
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 10) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(palette.euroLeagueOrange)
+
+                TextField(vm.strings.quickJumpPlaceholder, text: $vm.commandPaletteQuery)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .onSubmit {
+                        if let first = results.first {
+                            vm.executeQuickJump(first)
+                        }
+                    }
+
+                if !vm.commandPaletteQuery.isEmpty {
+                    Button {
+                        vm.commandPaletteQuery = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(palette.mutedText)
+                    }
+                    .buttonStyle(.plain)
+                }
+
+                Button {
+                    vm.showCommandPalette = false
+                } label: {
+                    Text("ESC")
+                        .font(.system(size: 10, weight: .black, design: .monospaced))
+                        .foregroundStyle(palette.mutedText)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding(12)
+            .background(palette.pillSurface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+            Divider().opacity(0.35)
+
+            if results.isEmpty {
+                Text(vm.strings.quickJumpEmptyMessage)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(palette.mutedText)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 32)
+            } else {
+                ScrollView {
+                    VStack(spacing: 6) {
+                        ForEach(results) { item in
+                            Button {
+                                vm.executeQuickJump(item)
+                            } label: {
+                                HStack(spacing: 10) {
+                                    Image(systemName: item.systemImage)
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(palette.euroLeagueOrange)
+                                        .frame(width: 26, height: 26)
+                                        .background(palette.euroLeagueOrange.opacity(0.14), in: RoundedRectangle(cornerRadius: 7))
+
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(item.title)
+                                            .font(.system(size: 13, weight: .bold))
+                                            .foregroundStyle(palette.primaryText)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Text(item.subtitle)
+                                            .font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(palette.secondaryText)
+                                            .lineLimit(1)
+                                    }
+                                    Spacer(minLength: 8)
+                                    Text(item.badge)
+                                        .font(.system(size: 10.5, weight: .black, design: .monospaced))
+                                        .foregroundStyle(palette.euroLeagueOrange)
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 4)
+                                        .background(palette.pillSurface, in: Capsule())
+                                }
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 8)
+                                .contentShape(Rectangle())
+                                .background(palette.pillSurface.opacity(0.55), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxHeight: 360)
+            }
+        }
+        .padding(16)
+        .frame(width: 580)
+        .background(palette.mode.isLight ? Color(red: 0.96, green: 0.97, blue: 0.99) : Color(red: 0.08, green: 0.09, blue: 0.13))
+    }
+}
+
+// MARK: - ALWAYS-ON-TOP FLOATING BROADCAST SCOREBUG MINI-PLAYER
+
+struct LiveScorebugFloatingView: View {
+    @ObservedObject var vm: CourtsideViewModel
+
+    private var palette: LiquidGlassPalette { vm.palette }
+
+    var body: some View {
+        let game = vm.activeScorebugGame
+        let lastEvent = game?.playByPlay.last
+
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                if let g = game {
+                    let badgeText: String = {
+                        switch g.status {
+                        case .live: return "🔴 Q\(g.currentQuarter) • \(g.remainingClock)"
+                        case .final_: return "🏁 \(vm.strings.statusFinal) • R\(g.round)"
+                        case .upcoming: return "⏰ \(CourtsideLiveEngine.formatTipOffDateTime(g.tipOffEpochMillis, language: vm.language))"
+                        }
+                    }()
+                    Text(badgeText)
+                        .font(.system(size: 10.5, weight: .black, design: .rounded))
+                        .foregroundStyle(g.status == .live ? palette.neonMissedRed : palette.euroLeagueOrange)
+                        .lineLimit(1)
+                } else {
+                    Text("🏀 EuroLeague Courtside")
+                        .font(.system(size: 10.5, weight: .black, design: .rounded))
+                        .foregroundStyle(palette.euroLeagueOrange)
+                }
+
+                Spacer(minLength: 4)
+
+                if let g = game {
+                    Button {
+                        Task { await vm.refreshSelectedGameFullGamecast(g) }
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(palette.secondaryText)
+                    }
+                    .buttonStyle(.plain)
+                    .help(vm.strings.refreshMatchLiveAction)
+
+                    Button {
+                        NSApplication.shared.activate(ignoringOtherApps: true)
+                        NSApplication.shared.windows.first { $0.canBecomeMain }?.makeKeyAndOrderFront(nil)
+                        vm.openGameInMatchCenter(gameId: g.id, round: g.round)
+                    } label: {
+                        Image(systemName: "arrow.up.forward.app")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(palette.secondaryText)
+                    }
+                    .buttonStyle(.plain)
+                    .help(vm.strings.openMatchCenterButton)
+                }
+
+                Button {
+                    vm.isScorebugVisible = false
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(palette.mutedText)
+                }
+                .buttonStyle(.plain)
+                .help(vm.strings.closeScorebugButton)
+            }
+
+            if let g = game {
+                HStack(spacing: 12) {
+                    HStack(spacing: 7) {
+                        ClubCrestView(team: g.homeTeam, size: 28)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(g.homeTeam.code)
+                                .font(.system(size: 13, weight: .black, design: .rounded))
+                                .foregroundStyle(palette.primaryText)
+                            Text("\(g.homeTeam.wins)-\(g.homeTeam.losses)")
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(palette.mutedText)
+                        }
+                    }
+
+                    Spacer()
+
+                    if g.status == .upcoming {
+                        Text("VS")
+                            .font(.system(size: 18, weight: .black, design: .rounded))
+                            .foregroundStyle(palette.euroLeagueOrange)
+                    } else {
+                        Text("\(g.homeScore) : \(g.awayScore)")
+                            .font(.system(size: 22, weight: .black, design: .rounded))
+                            .foregroundStyle(palette.primaryText)
+                    }
+
+                    Spacer()
+
+                    HStack(spacing: 7) {
+                        VStack(alignment: .trailing, spacing: 1) {
+                            Text(g.awayTeam.code)
+                                .font(.system(size: 13, weight: .black, design: .rounded))
+                                .foregroundStyle(palette.primaryText)
+                            Text("\(g.awayTeam.wins)-\(g.awayTeam.losses)")
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(palette.mutedText)
+                        }
+                        ClubCrestView(team: g.awayTeam, size: 28)
+                    }
+                }
+
+                if let ev = lastEvent {
+                    let who = ev.playerName.isEmpty ? "" : "\(ev.playerName) • "
+                    Text("⚡ Q\(ev.quarter) \(ev.clock) • \(who)\(ev.description)")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(palette.secondaryText)
+                        .lineLimit(1)
+                } else {
+                    let q = g.quarters
+                    Text(g.status == .upcoming ? g.venueName : "Q1 \(q.q1Home):\(q.q1Away)  Q2 \(q.q2Home):\(q.q2Away)  Q3 \(q.q3Home):\(q.q3Away)  Q4 \(q.q4Home):\(q.q4Away)")
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(palette.mutedText)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .frame(width: 356)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(palette.mode.isLight ? Color(red: 0.96, green: 0.97, blue: 0.99).opacity(0.96) : Color(red: 0.08, green: 0.09, blue: 0.14).opacity(0.96))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(palette.euroLeagueOrange.opacity(0.45), lineWidth: 1.2)
+        )
+        .environment(\.glassPalette, palette)
     }
 }

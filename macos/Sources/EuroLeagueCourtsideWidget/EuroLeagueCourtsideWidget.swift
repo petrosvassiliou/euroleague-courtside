@@ -50,6 +50,10 @@ struct CourtsideTimelineProvider: TimelineProvider {
                 let theme = AppThemeMode.fromCode(base.themeModeCode)
                 let pCanon = CourtsideAnalytics.canonicalClubId(base.primaryTeamId)
                 let pTeam = standings.first { CourtsideAnalytics.canonicalClubId($0.id) == pCanon } ?? standings.first ?? bundled.teams[0]
+                let sTeam: EuroLeagueTeam? = base.secondaryTeamId.flatMap { sid in
+                    let sc = CourtsideAnalytics.canonicalClubId(sid)
+                    return standings.first { CourtsideAnalytics.canonicalClubId($0.id) == sc }
+                }
                 let round = CourtsideLiveEngine.resolveCurrentMatchweekRound(games: updatedGames, fallbackRound: base.activeRound)
                 resolved = CourtsideLiveEngine.buildWidgetSnapshot(
                     seasonCode: base.seasonCode,
@@ -57,6 +61,8 @@ struct CourtsideTimelineProvider: TimelineProvider {
                     language: lang,
                     themeMode: theme,
                     primaryTeam: pTeam,
+                    pinnedWidget1Team: pTeam,
+                    pinnedWidget2Team: sTeam,
                     games: updatedGames,
                     standings: standings
                 )
@@ -172,6 +178,7 @@ private struct WidgetCrestView: View {
 
 private struct CourtsideMatchdayWidgetView: View {
     let entry: CourtsideWidgetEntry
+    var useSecondaryClub: Bool = false
     @Environment(\.widgetFamily) private var family
 
     private var lang: AppLanguage { AppLanguage.fromCode(entry.snapshot.languageCode) }
@@ -191,17 +198,31 @@ private struct CourtsideMatchdayWidgetView: View {
         }
     }
 
+    private var activeSpotlightGame: EuroLeagueGame? {
+        if useSecondaryClub {
+            return entry.snapshot.secondarySpotlightGame ?? entry.snapshot.spotlightGame ?? entry.snapshot.roundGames.first
+        }
+        return entry.snapshot.spotlightGame ?? entry.snapshot.roundGames.first
+    }
+
     private var smallSpotlightBody: some View {
-        let game = entry.snapshot.spotlightGame ?? entry.snapshot.roundGames.first
+        let game = activeSpotlightGame
         let deepUrl = widgetGameDeepLink(game)
+        let headerTitle: String = {
+            if useSecondaryClub, let code = entry.snapshot.secondaryTeamCode, !code.isEmpty {
+                return "Courtside • \(code)"
+            }
+            return "Courtside"
+        }()
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 4) {
                 Image(systemName: "basketball.fill")
                     .font(.system(size: 10, weight: .bold))
                     .foregroundStyle(orange)
-                Text("Courtside")
+                Text(headerTitle)
                     .font(.system(size: 10, weight: .black, design: .rounded))
+                    .lineLimit(1)
                 Spacer()
                 if let g = game {
                     Text(g.status == .live ? "🔴 Q\(g.currentQuarter)" : "R\(g.round)")
@@ -458,10 +479,25 @@ struct CourtsideStandingsWidget: Widget {
     }
 }
 
+struct CourtsideSecondaryClubWidget: Widget {
+    let kind: String = "CourtsideSecondaryClubWidget"
+
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: kind, provider: CourtsideTimelineProvider()) { entry in
+            CourtsideMatchdayWidgetView(entry: entry, useSecondaryClub: true)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Courtside 2nd Club Spotlight")
+        .description("Pin a second EuroLeague club side-by-side on your Desktop (configurable in Settings ⌘,).")
+        .supportedFamilies([.systemSmall, .systemMedium])
+    }
+}
+
 @main
 struct EuroLeagueCourtsideWidgets: WidgetBundle {
     var body: some Widget {
         CourtsideMatchdayWidget()
+        CourtsideSecondaryClubWidget()
         CourtsideStandingsWidget()
     }
 }

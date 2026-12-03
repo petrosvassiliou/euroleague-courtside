@@ -244,6 +244,9 @@ public struct WidgetSharedSnapshot: Codable, Sendable {
     public var spotlightGame: EuroLeagueGame?
     public var roundGames: [EuroLeagueGame]
     public var topStandings: [EuroLeagueTeam]
+    public var secondaryTeamId: String?
+    public var secondaryTeamCode: String?
+    public var secondarySpotlightGame: EuroLeagueGame?
 
     public init(
         updatedAtEpochMs: Int64 = Int64(Date().timeIntervalSince1970 * 1000),
@@ -254,7 +257,10 @@ public struct WidgetSharedSnapshot: Codable, Sendable {
         primaryTeamId: String,
         spotlightGame: EuroLeagueGame?,
         roundGames: [EuroLeagueGame],
-        topStandings: [EuroLeagueTeam]
+        topStandings: [EuroLeagueTeam],
+        secondaryTeamId: String? = nil,
+        secondaryTeamCode: String? = nil,
+        secondarySpotlightGame: EuroLeagueGame? = nil
     ) {
         self.updatedAtEpochMs = updatedAtEpochMs
         self.seasonCode = seasonCode
@@ -265,6 +271,9 @@ public struct WidgetSharedSnapshot: Codable, Sendable {
         self.spotlightGame = spotlightGame
         self.roundGames = roundGames
         self.topStandings = topStandings
+        self.secondaryTeamId = secondaryTeamId
+        self.secondaryTeamCode = secondaryTeamCode
+        self.secondarySpotlightGame = secondarySpotlightGame
     }
 }
 
@@ -272,8 +281,8 @@ public struct WidgetSharedSnapshot: Codable, Sendable {
 
 public enum CourtsideLiveEngine {
 
-    public static let currentVersionName = "2.0.2"
-    public static let currentBuildNumber = 40
+    public static let currentVersionName = "2.1.0"
+    public static let currentBuildNumber = 41
 
     /// Resolves the real user home directory via `getpwuid(getuid())` so both the main macOS app
     /// and the sandboxed `EuroLeagueCourtsideWidget.appex` (`WidgetKit`) share the exact same snapshot file.
@@ -289,26 +298,43 @@ public enum CourtsideLiveEngine {
         return base.appendingPathComponent("widget_snapshot_v2.json")
     }
 
+    public static func resolveSpotlightGameForClub(
+        clubId: String,
+        activeRound: Int,
+        games: [EuroLeagueGame]
+    ) -> EuroLeagueGame? {
+        let canon = CourtsideAnalytics.canonicalClubId(clubId)
+        let clubGames = games.filter {
+            CourtsideAnalytics.canonicalClubId($0.homeTeam.id) == canon ||
+            CourtsideAnalytics.canonicalClubId($0.awayTeam.id) == canon
+        }
+        return clubGames.first(where: { $0.status == .live })
+            ?? clubGames.first(where: { $0.round == activeRound })
+            ?? clubGames.first(where: { $0.status == .upcoming })
+            ?? clubGames.last(where: { $0.status == .final_ })
+            ?? games.first(where: { $0.status == .live })
+            ?? games.first(where: { $0.round == activeRound })
+            ?? games.first
+    }
+
     public static func buildWidgetSnapshot(
         seasonCode: String,
         activeRound: Int,
         language: AppLanguage,
         themeMode: AppThemeMode,
         primaryTeam: EuroLeagueTeam,
+        pinnedWidget1Team: EuroLeagueTeam? = nil,
+        pinnedWidget2Team: EuroLeagueTeam? = nil,
         games: [EuroLeagueGame],
         standings: [EuroLeagueTeam]
     ) -> WidgetSharedSnapshot {
-        let pCanon = CourtsideAnalytics.canonicalClubId(primaryTeam.id)
-        let clubGames = games.filter {
-            CourtsideAnalytics.canonicalClubId($0.homeTeam.id) == pCanon ||
-            CourtsideAnalytics.canonicalClubId($0.awayTeam.id) == pCanon
-        }
-        let spotlight = clubGames.first(where: { $0.status == .live })
-            ?? games.first(where: { $0.status == .live })
-            ?? clubGames.first(where: { $0.round == activeRound })
-            ?? clubGames.first(where: { $0.status == .upcoming })
-            ?? games.first(where: { $0.round == activeRound })
-            ?? games.first
+        let effectiveTeam1 = pinnedWidget1Team ?? primaryTeam
+        let effectiveTeam2 = pinnedWidget2Team
+            ?? standings.first(where: { CourtsideAnalytics.canonicalClubId($0.id) != CourtsideAnalytics.canonicalClubId(effectiveTeam1.id) })
+            ?? primaryTeam
+
+        let spotlight1 = resolveSpotlightGameForClub(clubId: effectiveTeam1.id, activeRound: activeRound, games: games)
+        let spotlight2 = resolveSpotlightGameForClub(clubId: effectiveTeam2.id, activeRound: activeRound, games: games)
 
         // Strip heavy boxscore/shot/pbp arrays for compact, ultra-fast WidgetKit deserialization
         func slim(_ g: EuroLeagueGame) -> EuroLeagueGame {
@@ -331,10 +357,13 @@ public enum CourtsideLiveEngine {
             activeRound: activeRound,
             languageCode: language.rawValue,
             themeModeCode: themeMode.rawValue,
-            primaryTeamId: primaryTeam.id,
-            spotlightGame: spotlight.map(slim),
+            primaryTeamId: effectiveTeam1.id,
+            spotlightGame: spotlight1.map(slim),
             roundGames: Array(sortedRound),
-            topStandings: Array(standings.prefix(8))
+            topStandings: Array(standings.prefix(8)),
+            secondaryTeamId: effectiveTeam2.id,
+            secondaryTeamCode: effectiveTeam2.code,
+            secondarySpotlightGame: spotlight2.map(slim)
         )
     }
 
@@ -353,6 +382,8 @@ public enum CourtsideLiveEngine {
 
     public enum CourtsideDeepLinkDestination: Equatable, Sendable {
         case game(id: String, round: Int?)
+        case club(id: String)
+        case player(id: String)
         case standings
         case myTeam
     }
@@ -366,6 +397,12 @@ public enum CourtsideLiveEngine {
 
         if host == "game", let gid = pathParts.first, !gid.isEmpty {
             return .game(id: gid, round: roundParam)
+        }
+        if host == "club", let cid = pathParts.first, !cid.isEmpty {
+            return .club(id: cid)
+        }
+        if host == "player", let pid = pathParts.first, !pid.isEmpty {
+            return .player(id: pid)
         }
         if host == "standings" {
             return .standings

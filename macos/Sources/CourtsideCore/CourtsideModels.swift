@@ -941,6 +941,224 @@ public enum CourtsideAnalytics {
         }
     }
 
+    // MARK: - v2.1 Player H2H Radar, Interactive Playoff Simulator & Quick-Jump Search
+
+    public struct PlayerRadarProfile: Sendable, Equatable {
+        public var scoringNorm: Double
+        public var pirNorm: Double
+        public var playmakingNorm: Double
+        public var reboundingNorm: Double
+        public var perimeterNorm: Double
+        public var twoPtPct: Double
+        public var threePtPct: Double
+        public var ftPct: Double
+        public var avgMinutes: Double
+        public var recentPirForm: [Int]
+
+        public var axes: [Double] {
+            [scoringNorm, pirNorm, playmakingNorm, reboundingNorm, perimeterNorm]
+        }
+    }
+
+    public static func computePlayerRadarProfile(
+        player: PlayerProfile,
+        games: [EuroLeagueGame]
+    ) -> PlayerRadarProfile {
+        let summary = buildPlayerScoutingSummary(player: player, games: games)
+        let clamp: (Double) -> Double = { min(max($0, 0.12), 1.0) }
+        let chronologicalForm = Array(summary.gameLog.prefix(5).reversed().map(\.pir))
+        let fallbackForm = chronologicalForm.isEmpty ? [Int(player.pir.rounded())] : chronologicalForm
+        return PlayerRadarProfile(
+            scoringNorm: clamp(player.ppg / 24.0),
+            pirNorm: clamp(player.pir / 25.0),
+            playmakingNorm: clamp(player.apg / 7.5),
+            reboundingNorm: clamp(player.rpg / 9.5),
+            perimeterNorm: clamp(summary.threePtPct / 48.0),
+            twoPtPct: summary.twoPtPct,
+            threePtPct: summary.threePtPct,
+            ftPct: summary.ftPct,
+            avgMinutes: summary.avgMinutes,
+            recentPirForm: fallbackForm
+        )
+    }
+
+    public struct PlayoffSimulationResult: Sendable {
+        public var simulatedStandings: [EuroLeagueTeam]
+        public var seedDeltas: [String: Int]
+        public var quarterfinals: [PlayoffSeriesProjection]
+        public var playInMatchups: [PlayoffSeriesProjection]
+    }
+
+    public static func simulatePlayoffRace(
+        teams: [EuroLeagueTeam],
+        games: [EuroLeagueGame],
+        simulatedWinners: [String: String]
+    ) -> PlayoffSimulationResult {
+        let baselineStandings = recomputeAndSortStandings(teams: teams, games: games)
+        var baselineRankByCanon: [String: Int] = [:]
+        for (idx, t) in baselineStandings.enumerated() {
+            baselineRankByCanon[canonicalClubId(t.id)] = idx + 1
+        }
+
+        let simulatedGames: [EuroLeagueGame] = games.map { g in
+            guard g.status != .final_, let pickedWinner = simulatedWinners[g.id] else { return g }
+            let winCanon = canonicalClubId(pickedWinner)
+            let homeCanon = canonicalClubId(g.homeTeam.id)
+            let awayCanon = canonicalClubId(g.awayTeam.id)
+            guard winCanon == homeCanon || winCanon == awayCanon else { return g }
+            var copy = g
+            copy.status = .final_
+            copy.currentQuarter = 4
+            copy.remainingClock = "00:00"
+            if winCanon == homeCanon {
+                copy.homeScore = 84
+                copy.awayScore = 77
+                copy.quarters = QuarterScores(q1Home: 21, q1Away: 19, q2Home: 21, q2Away: 19, q3Home: 21, q3Away: 20, q4Home: 21, q4Away: 19)
+            } else {
+                copy.homeScore = 77
+                copy.awayScore = 84
+                copy.quarters = QuarterScores(q1Home: 19, q1Away: 21, q2Home: 19, q2Away: 21, q3Home: 20, q3Away: 21, q4Home: 19, q4Away: 21)
+            }
+            return copy
+        }
+
+        let simStandings = simulatedWinners.isEmpty
+            ? baselineStandings
+            : recomputeAndSortStandings(teams: teams, games: simulatedGames)
+
+        var deltas: [String: Int] = [:]
+        for (idx, t) in simStandings.enumerated() {
+            let c = canonicalClubId(t.id)
+            let oldRank = baselineRankByCanon[c] ?? (idx + 1)
+            deltas[c] = oldRank - (idx + 1)
+        }
+
+        let qf = buildPlayoffBracket(standings: simStandings, games: simulatedGames)
+        var playIn: [PlayoffSeriesProjection] = []
+        if simStandings.count >= 10 {
+            let pairs = [(6, 7, "PI A"), (8, 9, "PI B")]
+            for (hiIdx, loIdx, label) in pairs {
+                let hi = simStandings[hiIdx]
+                let lo = simStandings[loIdx]
+                let hiCanon = canonicalClubId(hi.id)
+                let loCanon = canonicalClubId(lo.id)
+                var hiW = 0, loW = 0
+                for g in simulatedGames where g.status == .final_ {
+                    let h = canonicalClubId(g.homeTeam.id)
+                    let a = canonicalClubId(g.awayTeam.id)
+                    if (h == hiCanon && a == loCanon) || (h == loCanon && a == hiCanon) {
+                        let hiWon = (h == hiCanon && g.homeScore > g.awayScore) || (a == hiCanon && g.awayScore > g.homeScore)
+                        if hiWon { hiW += 1 } else { loW += 1 }
+                    }
+                }
+                playIn.append(
+                    PlayoffSeriesProjection(
+                        id: "pi_\(hi.code)_\(lo.code)",
+                        seriesLabel: label,
+                        highSeedRank: hiIdx + 1,
+                        lowSeedRank: loIdx + 1,
+                        homeTeam: hi,
+                        awayTeam: lo,
+                        homeWins: min(hiW, 2),
+                        awayWins: min(loW, 2)
+                    )
+                )
+            }
+        }
+
+        return PlayoffSimulationResult(
+            simulatedStandings: simStandings,
+            seedDeltas: deltas,
+            quarterfinals: qf,
+            playInMatchups: playIn
+        )
+    }
+
+    public enum QuickJumpKind: Equatable, Sendable {
+        case action(String)
+        case club(String)
+        case player(String)
+        case game(id: String, round: Int)
+    }
+
+    public struct QuickJumpItem: Identifiable, Equatable, Sendable {
+        public var id: String
+        public var title: String
+        public var subtitle: String
+        public var badge: String
+        public var systemImage: String
+        public var kind: QuickJumpKind
+
+        public init(id: String, title: String, subtitle: String, badge: String, systemImage: String, kind: QuickJumpKind) {
+            self.id = id
+            self.title = title
+            self.subtitle = subtitle
+            self.badge = badge
+            self.systemImage = systemImage
+            self.kind = kind
+        }
+    }
+
+    public static func searchQuickJumpItems(
+        query: String,
+        activeRound: Int,
+        teams: [EuroLeagueTeam],
+        players: [PlayerProfile],
+        games: [EuroLeagueGame],
+        strings: CourtsideStrings
+    ) -> [QuickJumpItem] {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let baseActions: [QuickJumpItem] = [
+            QuickJumpItem(id: "act_scorebug", title: strings.popOutScorebugButton, subtitle: "⌘⇧P • Live Mini-Player", badge: "LIVE", systemImage: "pip.enter", kind: .action("scorebug")),
+            QuickJumpItem(id: "act_simulator", title: strings.playoffSimulatorHeader, subtitle: strings.navStandings, badge: "⌘3", systemImage: "trophy.fill", kind: .action("simulator")),
+            QuickJumpItem(id: "act_player_h2h", title: strings.playerComparisonHeader, subtitle: strings.navAnalytics, badge: "⌘4", systemImage: "person.2.fill", kind: .action("player_h2h")),
+            QuickJumpItem(id: "act_sync", title: strings.liveSyncButton.replacingOccurrences(of: "⚡ ", with: ""), subtitle: "EuroLeague Live API", badge: "⌘R", systemImage: "bolt.fill", kind: .action("sync")),
+            QuickJumpItem(id: "act_theme", title: strings.appearanceFieldLabel, subtitle: "Daylight / Obsidian Liquid Glass", badge: "⌘⇧D", systemImage: "sun.max.fill", kind: .action("theme"))
+        ]
+
+        if q.isEmpty {
+            let topClubs = teams.prefix(4).enumerated().map { idx, t in
+                QuickJumpItem(id: "club_\(t.id)", title: t.name, subtitle: "#\(idx + 1) • \(t.wins)W–\(t.losses)L • \(t.arena)", badge: t.code, systemImage: "shield.fill", kind: .club(t.id))
+            }
+            let topStars = players.sorted { $0.pir > $1.pir }.prefix(5).map { p in
+                QuickJumpItem(id: "player_\(p.id)", title: p.name, subtitle: "\(p.teamId) • #\(p.number) • \(p.position)", badge: String(format: "%.1f PIR", p.pir), systemImage: "person.crop.circle.fill", kind: .player(p.id))
+            }
+            let roundMatches = games.filter { $0.status == .live || $0.round == activeRound }.prefix(4).map { g in
+                let st = g.status == .live ? "🔴 Q\(g.currentQuarter)" : "R\(g.round)"
+                return QuickJumpItem(id: "game_\(g.id)", title: "\(g.homeTeam.name) vs \(g.awayTeam.name)", subtitle: g.venueName, badge: st, systemImage: "sportscourt.fill", kind: .game(id: g.id, round: g.round))
+            }
+            return baseActions + topClubs + topStars + roundMatches
+        }
+
+        let matchedActions = baseActions.filter {
+            $0.title.lowercased().contains(q) || $0.subtitle.lowercased().contains(q)
+        }
+        let matchedClubs = teams.enumerated().compactMap { idx, t -> QuickJumpItem? in
+            let hay = "\(t.name) \(t.code) \(t.city) \(t.arena)".lowercased()
+            guard hay.contains(q) else { return nil }
+            return QuickJumpItem(id: "club_\(t.id)", title: t.name, subtitle: "#\(idx + 1) • \(t.wins)W–\(t.losses)L • \(t.city)", badge: t.code, systemImage: "shield.fill", kind: .club(t.id))
+        }.prefix(6)
+
+        let matchedPlayers = players
+            .filter { "\($0.name) \($0.teamId) #\($0.number) \($0.nationality)".lowercased().contains(q) }
+            .sorted { $0.pir > $1.pir }
+            .prefix(10)
+            .map { p in
+                QuickJumpItem(id: "player_\(p.id)", title: p.name, subtitle: "\(p.teamId) • #\(p.number) • \(p.position) • \(String(format: "%.1f PPG", p.ppg))", badge: String(format: "%.1f PIR", p.pir), systemImage: "person.crop.circle.fill", kind: .player(p.id))
+            }
+
+        let matchedGames = games
+            .filter { "\($0.homeTeam.name) \($0.homeTeam.code) \($0.awayTeam.name) \($0.awayTeam.code) r\($0.round)".lowercased().contains(q) }
+            .sorted { abs($0.round - activeRound) < abs($1.round - activeRound) }
+            .prefix(6)
+            .map { g in
+                let badge = g.status == .final_ ? "\(g.homeScore):\(g.awayScore)" : (g.status == .live ? "🔴 \(g.homeScore):\(g.awayScore)" : "R\(g.round)")
+                return QuickJumpItem(id: "game_\(g.id)", title: "\(g.homeTeam.code) vs \(g.awayTeam.code) • \(g.homeTeam.name) – \(g.awayTeam.name)", subtitle: "\(strings.roundPrefix) \(g.round) • \(g.venueName)", badge: badge, systemImage: "sportscourt.fill", kind: .game(id: g.id, round: g.round))
+            }
+
+        return Array(matchedActions) + Array(matchedClubs) + Array(matchedPlayers) + Array(matchedGames)
+    }
+
     /// Generates an RFC 5545 compliant `.ics` calendar file with CRLF (`\r\n`) line endings and a 30-minute `VALARM`.
     public static func buildRfc5545IcsPayload(
         team: EuroLeagueTeam,

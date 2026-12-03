@@ -60,6 +60,11 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
         }
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        super.onDeleted(context, appWidgetIds)
+        appWidgetIds.forEach { clearPinnedClubForWidget(context, it) }
+    }
+
     override fun onAppWidgetOptionsChanged(
         context: Context,
         appWidgetManager: AppWidgetManager,
@@ -194,6 +199,34 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
             CourtsideStandingsWidgetProvider.updateStandingsWidgets(context)
         }
 
+        private const val WIDGET_PINS_PREFS = "courtside_widget_club_pins"
+
+        fun setPinnedClubForWidget(context: Context, appWidgetId: Int, clubId: String?) {
+            val sp = context.applicationContext.getSharedPreferences(WIDGET_PINS_PREFS, Context.MODE_PRIVATE)
+            if (clubId.isNullOrBlank()) {
+                sp.edit().remove("club_$appWidgetId").apply()
+            } else {
+                sp.edit().putString("club_$appWidgetId", clubId).apply()
+            }
+        }
+
+        fun getPinnedClubForWidget(context: Context, appWidgetId: Int): String? {
+            val sp = context.applicationContext.getSharedPreferences(WIDGET_PINS_PREFS, Context.MODE_PRIVATE)
+            return sp.getString("club_$appWidgetId", null)?.takeIf { it.isNotBlank() }
+        }
+
+        fun clearPinnedClubForWidget(context: Context, appWidgetId: Int) {
+            val sp = context.applicationContext.getSharedPreferences(WIDGET_PINS_PREFS, Context.MODE_PRIVATE)
+            sp.edit().remove("club_$appWidgetId").apply()
+        }
+
+        fun refreshSingleWidget(context: Context, appWidgetId: Int) {
+            runCatching {
+                val manager = AppWidgetManager.getInstance(context)
+                renderWidget(context, manager, appWidgetId)
+            }
+        }
+
         fun requestPinCourtsideWidget(context: Context): Boolean {
             return runCatching {
                 val manager = AppWidgetManager.getInstance(context)
@@ -228,9 +261,11 @@ class CourtsideAppWidgetProvider : AppWidgetProvider() {
                 }
 
                 val savedTeamId = prefs.getSavedPrimaryTeamImmediate() ?: mockRepo.selectedTeamId.value
+                val pinnedTeamId = getPinnedClubForWidget(appCtx, appWidgetId)
+                val effectiveTeamId = pinnedTeamId ?: savedTeamId
                 val language = prefs.getSavedLanguageImmediate() ?: mockRepo.appLanguageFlow.value
                 val isLight = prefs.getSavedThemeModeImmediate().isLight
-                val primaryTeam = mockRepo.findTeam(savedTeamId) ?: mockRepo.teams.first()
+                val primaryTeam = mockRepo.findTeam(effectiveTeamId) ?: mockRepo.findTeam(savedTeamId) ?: mockRepo.teams.first()
 
                 val state = buildWidgetMatchupState(
                     primaryTeam = primaryTeam,

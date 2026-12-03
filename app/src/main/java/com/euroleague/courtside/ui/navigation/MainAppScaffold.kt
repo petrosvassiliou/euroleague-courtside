@@ -519,6 +519,8 @@ fun MainAppScaffold(
     }
 
     val focusRequester = remember { FocusRequester() }
+    var showQuickJumpModal by rememberSaveable { mutableStateOf(false) }
+    var quickJumpQuery by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
     }
@@ -565,6 +567,9 @@ fun MainAppScaffold(
                         }
                         ctrlOrCmd && event.key == Key.Five -> {
                             navigateToDestination(CourtsideDestination.SETTINGS); true
+                        }
+                        ctrlOrCmd && event.key == Key.K -> {
+                            showQuickJumpModal = !showQuickJumpModal; true
                         }
                         event.key == Key.F -> {
                             filterOnlyFavorites = !filterOnlyFavorites; true
@@ -777,6 +782,7 @@ fun MainAppScaffold(
                             } else {
                                 StandingsScreen(
                                     standings = standingsList,
+                                    games = games,
                                     primaryTeam = primaryTeam,
                                     favoriteIds = favoriteIds,
                                     isCompact = isCompact,
@@ -952,6 +958,91 @@ fun MainAppScaffold(
                                 }
                             }
                         )
+                    }
+
+                    if (showQuickJumpModal) {
+                        androidx.compose.ui.window.Dialog(
+                            onDismissRequest = {
+                                showQuickJumpModal = false
+                                quickJumpQuery = ""
+                            }
+                        ) {
+                            val q = quickJumpQuery.trim().lowercase()
+                            val clubMatches = remember(q, allTeams) {
+                                if (q.isEmpty()) allTeams.take(4)
+                                else allTeams.filter { "${it.name} ${it.code} ${it.city}".lowercase().contains(q) }.take(6)
+                            }
+                            val playerMatches = remember(q, allPlayers) {
+                                val sorted = allPlayers.sortedByDescending { it.pir }
+                                if (q.isEmpty()) sorted.take(6)
+                                else sorted.filter { "${it.name} ${it.teamId} #${it.number}".lowercase().contains(q) }.take(8)
+                            }
+                            Surface(
+                                color = CourtsideDesignTokens.CardSurface,
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.5.dp, CourtsideDesignTokens.EuroLeagueOrange, RoundedCornerShape(16.dp))
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    androidx.compose.material3.OutlinedTextField(
+                                        value = quickJumpQuery,
+                                        onValueChange = { quickJumpQuery = it },
+                                        placeholder = { Text(strings.searchPlaceholder) },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    LazyColumn(
+                                        modifier = Modifier.height(300.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        items(clubMatches, key = { "qj_c_${it.id}" }) { c ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(CourtsideDesignTokens.PillSurface)
+                                                    .clickable {
+                                                        showQuickJumpModal = false
+                                                        quickJumpQuery = ""
+                                                        selectedStandingsTeamId = c.id
+                                                        navigateToDestination(CourtsideDestination.STANDINGS_PLAYOFFS)
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                CourtsideClubCrest(team = c, size = 24.dp)
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(c.name, color = CourtsideDesignTokens.PrimaryText, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                                Text("${c.wins}-${c.losses}", color = CourtsideDesignTokens.EuroLeagueOrange, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                                            }
+                                        }
+                                        items(playerMatches, key = { "qj_p_${it.id}" }) { p ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(CourtsideDesignTokens.PillSurface)
+                                                    .clickable {
+                                                        showQuickJumpModal = false
+                                                        quickJumpQuery = ""
+                                                        selectedPlayerProfile = p
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("#${p.number}", color = CourtsideDesignTokens.EuroLeagueOrange, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp, modifier = Modifier.width(30.dp))
+                                                Text("${p.name} (${p.teamId})", color = CourtsideDesignTokens.PrimaryText, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                                Text("PIR ${p.pir}", color = CourtsideDesignTokens.NeonMadeGreen, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     // Google Play Protect-konformer Auto-Update-Banner bei verfügbarer neuer Version
